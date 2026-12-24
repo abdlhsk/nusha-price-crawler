@@ -1,0 +1,7 @@
+# Çalışma çıktıları: depoya girmez (eşleşme listesi, parfüm listesi önbelleği, sıra durumu, fiyat çıktıları)
+scripts/prices/out/
+scripts/prices/.cache/
+scripts/prices/state/
+node_modules/
+.env*
+.DS_Store

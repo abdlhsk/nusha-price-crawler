@@ -1,0 +1,84 @@
+# Dekantçı fiyat taraması, her gece 00:00 UTC (03:00 Türkiye).
+# Her mağaza ayrı iş (aynı mağazaya aynı anda tek istek; mağazalar birbirinden bağımsız). GitHub işi en fazla 6 saat çalışır,
+# bu yüzden her gece eşleşme listesinden bir dilim (bütçe 4,5 saat ÷ (bekleme + ~1 sn yanıt)) çekilir; en eski çekilen önce.
+# Veritabanına her 50 sayfada bir yazılır; iş kesilse de toplanan veri kalır.
+# Parfüm listesi her çalıştırmada Supabase'den okunur; eşleşme listesi ve sıra durumu yalnızca actions/cache'te tutulur (depoda yok).
+# Depo herkese açık: loglar da açıktır. Secret değerleri hiçbir adımda yazdırılmaz; fiyat çıktısı artifact olarak yüklenmez.
+# Gerekli secret'lar: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. Eksikse iş veritabanına dokunmadan durur.
+name: prices
+on:
+  schedule:
+    - cron: "0 0 * * *" # 00:00 UTC = 03:00 Türkiye (UTC+3, yıl boyu)
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: "Sitemap'i ve eşleşme listesini şimdi yenile"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Kuru çalıştırma: dilimi ve süre tahminini yaz, istek atma"
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: prices
+  cancel-in-progress: false
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345 # 350'nin altında
+    strategy:
+      fail-fast: false
+      matrix:
+        store: ["Dekant Parfüm", "Dekant Doktoru", "DecantALL"]
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - name: Secret kontrolü (değer yazdırılmaz)
+        run: |
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::NEXT_PUBLIC_SUPABASE_URL veya SUPABASE_SERVICE_ROLE_KEY secret'ı eksik; iş durduruldu."
+            exit 1
+          fi
+          echo "Secret'lar tanımlı."
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Sıra durumu (URL → son çekilme) ve eşleşme listesi geceler arası saklanır.
+      # Kaydetme ayrı adımda ve always(): iş hata verse ya da süre aşsa bile eşleşme listesi/sıra durumu kaybolmaz.
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            scripts/prices/state
+            scripts/prices/out/matched-urls-*.json
+          key: prices-v2-${{ matrix.store }}-${{ github.run_id }}
+          restore-keys: prices-v2-${{ matrix.store }}-
+      - name: Haftalık yenileme (sitemap → slug eşleştirme)
+        # Pazar günleri, elle istendiğinde ya da eşleşme listesi hiç yoksa (yeni depoda ilk gece).
+        # Sitemap taranır (robots/Crawl-delay'e uyar); parfüm listesi Supabase'den okunur.
+        timeout-minutes: 30
+        run: |
+          if [ "$(date -u +%u)" = "7" ] || [ "${{ github.event.inputs.refresh }}" = "true" ] || ! ls scripts/prices/out/matched-urls-*.json >/dev/null 2>&1; then
+            node scripts/prices/crawl.mjs --count-only --store "${{ matrix.store }}" --max-sitemaps 100
+            node scripts/prices/match-urls.mjs
+          fi
+      - name: Gece dilimi
+        timeout-minutes: 300 # bütçe 4,5 saat; iş sınırından (345) önce biter, kaydetme adımı çalışabilsin
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            node scripts/prices/crawl.mjs --nightly --dry-run --store "${{ matrix.store }}"
+          else
+            node scripts/prices/crawl.mjs --nightly --write-db --store "${{ matrix.store }}"
+          fi
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: |
+            scripts/prices/state
+            scripts/prices/out/matched-urls-*.json
+          key: prices-v2-${{ matrix.store }}-${{ github.run_id }}

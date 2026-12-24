@@ -1,0 +1,12 @@
+{
+  "name": "nusha-price-crawler",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Nightly decant-shop price crawler (robots.txt and Crawl-delay aware). No runtime dependencies.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dry-run": "node scripts/prices/crawl.mjs --nightly --dry-run",
+    "check": "node --check scripts/prices/crawl.mjs && node --check scripts/prices/lib.mjs && node --check scripts/prices/match-urls.mjs && node --check scripts/prices/stores.mjs"
+  }
+}
