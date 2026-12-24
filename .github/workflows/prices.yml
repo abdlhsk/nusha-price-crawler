@@ -1,7 +1,7 @@
 # Dekantçı fiyat taraması, her gece 00:00 UTC (03:00 Türkiye).
 # Her mağaza ayrı iş (aynı mağazaya aynı anda tek istek; mağazalar birbirinden bağımsız). GitHub işi en fazla 6 saat çalışır,
 # bu yüzden her gece eşleşme listesinden bir dilim (bütçe 4,5 saat ÷ (bekleme + ~1 sn yanıt)) çekilir; en eski çekilen önce.
-# Veritabanına her 50 sayfada bir yazılır; iş kesilse de toplanan veri kalır.
+# Veritabanına her 25 sayfada bir yazılır; iş kesilse de toplanan veri kalır.
 # Parfüm listesi her çalıştırmada Supabase'den okunur; eşleşme listesi ve sıra durumu yalnızca actions/cache'te tutulur (depoda yok).
 # Depo herkese açık: loglar da açıktır. Secret değerleri hiçbir adımda yazdırılmaz; fiyat çıktısı artifact olarak yüklenmez.
 # Gerekli secret'lar: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. Eksikse iş veritabanına dokunmadan durur.

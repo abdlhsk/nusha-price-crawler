@@ -31,7 +31,7 @@ const DRY = flag("dry-run");
 // Gece dilimi bütçesi: yalnızca sayfa çekme süresi. Sitemap yenileme (~25 dk) ve kaydetme ayrıca; işin 350 dk sınırının altında kalsın diye 4,5 saat.
 const BUDGET_H = Number(opt("budget-hours", "4.5"));
 const RESPONSE_OVERHEAD_SEC = 1; // ölçülen: bekleme + ~0,9 sn yanıt süresi
-const FLUSH_EVERY = 50; // her 50 sayfada bir veritabanına yaz (iş kesilse de toplanan kalsın)
+const FLUSH_EVERY = 25; // her 25 sayfada bir veritabanına yaz (iş kesilse de toplanan kalsın)
 const MATCH_MAX_AGE_DAYS = 7; // eşleşme listesi (sitemap) haftada bir yenilenir
 const STATE_FILE = join(dirname(fileURLToPath(import.meta.url)), "state", "crawl-state.json");
 const loadState = () => (existsSync(STATE_FILE) ? JSON.parse(readFileSync(STATE_FILE, "utf8")) : {});
