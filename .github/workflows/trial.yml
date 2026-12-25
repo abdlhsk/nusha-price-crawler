@@ -1,0 +1,22 @@
+# Büyük mağaza denemesi: mağaza başına en fazla 5 ürün sayfası. Yalnızca bu dalda çalışır; secret ve veritabanı yok.
+name: trial
+on:
+  push:
+    branches: ["claude/project-thread-jxo7yo"]
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/cache/restore@v4 # aynı gün içinde aynı sayfa ikinci kez istenmesin
+        with: { path: scripts/prices/.cache, key: "trial-${{ github.run_id }}", restore-keys: trial- }
+      - run: node scripts/prices/trial.mjs
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: scripts/prices/.cache, key: "trial-${{ github.run_id }}" }
