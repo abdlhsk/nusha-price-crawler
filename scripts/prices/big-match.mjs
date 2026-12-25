@@ -12,12 +12,25 @@ export const productSlug = (url) => slugOfUrl(url).toLowerCase().replace(/^p_/, 
 export const isPerfumeSlug = (slug) => PERFUME.test(slug) && !NOT_PERFUME.test(slug);
 
 /** "…-edp-erkek-parfum-100-ml": buradaki "parfum" konsantrasyon değil, ürün türüdür; atılmazsa "Parfum" sürümüyle karışır. */
-export const cleanSlug = (slug) =>
-  slug.replace(GENDER, "$1").replace(/(^|-)(erkek|kadin|unisex|bayan|bay)(?=-|$)/g, "$1").replace(/(^|-)(\d+-)?\d+-?ml(?=-|$)/g, "$1")
+export const cleanSlug = (slug) => {
+  const s = slug.replace(/^creed-millesime-/, "creed-").replace(/^frederic-malle-/, "frederic-malle-editions-de-parfums-").replace(/^kilian-/, "by-kilian-").replace(/^lattafa-(?!perfumes-)/, "lattafa-perfumes-").replace(/-refillable(?=-|$)/, "").replace(GENDER, "$1").replace(/(^|-)(erkek|kadin|unisex|bayan|bay)(?=-|$)/g, "$1").replace(/(^|-)(\d+-)?\d+-?ml(?=-|$)/g, "$1")
     .replace(/(^|-)(spray|sprey|vapo|natural|dogal)(?=-|$)/g, "$1").replace(/-{2,}/g, "-").replace(/^-|-$/g, "");
+  // "crystal-noir-edt-90-ml-parfum": konsantrasyon zaten yazılı, sondaki "parfum" ürün türüdür.
+  return /(^|-)(edp|edt|edc)(-|$)/.test(s) ? s.replace(/-parfumu?$/, "") : s;
+};
 
-export function matchBigStoreUrl(index, url) {
+// Eşleşen addan artan sözcük farklı ürün demektir ("Pur Blanca Petal" ≠ "Pur Blanca"); yalnızca bunlar artabilir.
+const HARMLESS = new Set(["woman", "man", "women", "men"]);
+const NEUTRAL = new Set(["edp", "edt", "edc", "eau", "de", "toilette", "parfum", "cologne", "paco", "le", "perfumes"]);
+
+/** inPerfumeCategory: adres parfüm kategorisinden geldiyse adında "edp/parfum" yazması beklenmez, yalnızca set/deodorant vb. elenir. */
+export function matchBigStoreUrl(index, url, { inPerfumeCategory = false } = {}) {
+  const no = (reason) => ({ perfume_id: null, match_method: null, match_score: null, reason });
   const slug = productSlug(url);
-  if (!isPerfumeSlug(slug)) return { perfume_id: null, match_method: null, match_score: null, reason: "parfüm değil" };
-  return matchSlug(index, cleanSlug(slug));
+  if (inPerfumeCategory ? NOT_PERFUME.test(slug) : !isPerfumeSlug(slug)) return no("parfüm değil");
+  const clean = cleanSlug(slug), m = matchSlug(index, clean);
+  if (!m.perfume_id) return m;
+  const known = new Set(index.find((p) => p.id === m.perfume_id).text.split(" "));
+  const extra = clean.split("-").filter((t) => t && !/^\d+$/.test(t) && !known.has(t) && !NEUTRAL.has(t) && !HARMLESS.has(t));
+  return extra.length ? no(`fazla sözcük: ${extra.join(",")}`) : m;
 }

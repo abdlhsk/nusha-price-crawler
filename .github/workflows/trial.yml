@@ -1,8 +1,7 @@
-# Büyük mağaza denemesi: mağaza başına en fazla 5 ürün sayfası. Yalnızca bu dalda çalışır; secret ve veritabanı yok.
+# Büyük mağaza denemesi: mağaza başına en fazla 5 ürün sayfası. Kendiliğinden çalışmaz; secret ve veritabanı yok.
 name: trial
 on:
-  push:
-    branches: ["claude/project-thread-jxo7yo"]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
