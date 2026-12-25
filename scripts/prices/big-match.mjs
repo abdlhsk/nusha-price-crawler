@@ -23,14 +23,37 @@ export const cleanSlug = (slug) => {
 const HARMLESS = new Set(["woman", "man", "women", "men"]);
 const NEUTRAL = new Set(["edp", "edt", "edc", "eau", "de", "toilette", "parfum", "cologne", "paco", "le", "perfumes"]);
 
-/** inPerfumeCategory: adres parfüm kategorisinden geldiyse adında "edp/parfum" yazması beklenmez, yalnızca set/deodorant vb. elenir. */
-export function matchBigStoreUrl(index, url, { inPerfumeCategory = false } = {}) {
+/**
+ * Başlıkta gerçek "Parfum" sürümü yazıyor mu? Mağazalar ürün türünü "Parfüm" (ü), konsantrasyonu "Parfum" / "Le Parfum" yazar;
+ * "Eau de Parfum" ve "Extrait de Parfum" sayılmaz.
+ */
+const isParfumVersion = (title) => /(?<!\b(de|unisex|kadın|erkek)\s)\bparfum\b/i.test(title) || /\ble parf[uü]m\b/i.test(title);
+const MULTIPACK = /\d\s*[*x]\s*\d+/i; // "3*11ml": ml başına fiyat tek şişeyle karşılaştırılamaz
+
+/** title: mağazadaki ürün adı (varsa "Parfum" sürümü ve çoklu paket denetimi yapılır). inPerfumeCategory: adres parfüm kategorisinden geldiyse adında "edp/parfum" yazması beklenmez, yalnızca set/deodorant vb. elenir. */
+export function matchBigStoreUrl(index, url, { inPerfumeCategory = false, title = "" } = {}) {
   const no = (reason) => ({ perfume_id: null, match_method: null, match_score: null, reason });
   const slug = productSlug(url);
   if (inPerfumeCategory ? NOT_PERFUME.test(slug) : !isPerfumeSlug(slug)) return no("parfüm değil");
+  if (MULTIPACK.test(title)) return no("çoklu paket");
   const clean = cleanSlug(slug), m = matchSlug(index, clean);
   if (!m.perfume_id) return m;
-  const known = new Set(index.find((p) => p.id === m.perfume_id).text.split(" "));
+  const { text } = index.find((p) => p.id === m.perfume_id);
+  if (isParfumVersion(title) && !/(^|\s)(?<!\bde )parfum(\s|$)/.test(text)) return no("Parfum sürümü listede yok");
+  const known = new Set(text.split(" "));
   const extra = clean.split("-").filter((t) => t && !/^\d+$/.test(t) && !known.has(t) && !NEUTRAL.has(t) && !HARMLESS.has(t));
   return extra.length ? no(`fazla sözcük: ${extra.join(",")}`) : m;
+}
+
+/**
+ * Aynı parfüme eşleşen ürünlerden ml'ye göre aşırı ucuz olanı atar: adı aynı olan vücut spreyi vb.
+ * Büyük şişenin ml fiyatı doğal olarak düşer (ml^0.35 düzeltmesi); ortancanın dörtte birinin altı başka ürün sayılır.
+ */
+export function dropPriceOutliers(rows) {
+  const unit = (r) => (r.size_ml ? (r.price / r.size_ml) * r.size_ml ** 0.35 : null);
+  const groups = Map.groupBy(rows, (r) => r.perfume_id);
+  return rows.filter((r) => {
+    const all = groups.get(r.perfume_id).map(unit).filter(Boolean).sort((a, b) => a - b), u = unit(r);
+    return u === null || all.length < 2 || u >= all[all.length >> 1] * 0.25;
+  });
 }

@@ -1,25 +1,25 @@
-# Geçici: liste sayfalarını bir kez okur, sonucu şifreli basar (depo herkese açık). Veritabanı ve secret yok. Birleştirmeden önce silinir.
+# Geçici: ilk yazma. Beymen satırını ekler, bugün okunmuş (önbellekteki) sayfalardan fiyatları yazar; mağazalara yeni istek atmaz. Birleştirmeden önce silinir.
 name: trial
 on:
   push: { branches: ["claude/project-thread-jxo7yo"] }
 permissions: { contents: read }
 jobs:
-  trial:
+  first-write:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy: { fail-fast: false, matrix: { store: [beymen, boyner] } }
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - uses: actions/cache/restore@v4
-        with: { path: scripts/prices/.cache, key: "big-${{ matrix.store }}-${{ github.run_id }}", restore-keys: "big-${{ matrix.store }}-" }
-      - run: node scripts/prices/big-crawl.mjs ${{ matrix.store }} --dump /tmp/o.json
-      - if: always()
-        run: |
-          echo 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUMrVENDQWVHZ0F3SUJBZ0lVQ3VVUEdla2ZTTVNZdnpvUnpoTnhWZys4bEdFd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0RERUtNQWdHQTFVRUF3d0JlREFlRncweU5qRXlNalV4T0RBeE1qQmFGdzB5TmpFeU1qY3hPREF4TWpCYQpNQXd4Q2pBSUJnTlZCQU1NQVhnd2dnRWlNQTBHQ1NxR1NJYjNEUUVCQVFVQUE0SUJEd0F3Z2dFS0FvSUJBUURsClhmOTlBakRvNkZ6Q01xNDJNKzhvZFE0Q2F4VjJDbGtEQ3RablhpZGpTbG9pMFZzWWZoZ1JKNWR1eVM1WlFBTTEKVWc3Y2Zpd0pleVB0aTc4L3VreGxYNVBRaUhqV25TbUZzczFJS3phZTFKYlZxQ1YyYzUvM1M1TEwwOGlLbXZzYQpKUkhnNFZ4cm1JYk5pQnNlTFVoUk0razNOUm0zVGhUeEJrRVQwanp2N3l4ZlpNNzNqOGR5ZWJsLzVmd1dmSzVCCmxObVBZb1F4M2U0d2tmQ3FVZG54eC9tbHN0clY5THZLRHZOZEtZa2ZKRk02NjFRNVE0Vm9IUU9yT1JCOFZrckEKYVJ6bzFhOWgrNWljNFYwcXprMTR2bm5iRHkxOWswSDdEME40QWQ4VDVLZjJyRzh6T0o0WnU4TVROR2taWW82ZAp5Rm1la2JmQkhxWG5IK0J0dXhvbEFnTUJBQUdqVXpCUk1CMEdBMVVkRGdRV0JCUkFaaXR0R1hoZVRsdDBUbTh3CmxkNTFDQUE1QVRBZkJnTlZIU01FR0RBV2dCUkFaaXR0R1hoZVRsdDBUbTh3bGQ1MUNBQTVBVEFQQmdOVkhSTUIKQWY4RUJUQURBUUgvTUEwR0NTcUdTSWIzRFFFQkN3VUFBNElCQVFBSG5lbW54dU9OSlBzTk8xZXZ2SlI0b0V0TAppNnZyajEzQnlXTEwvdy9ZUXdpNjFNMWUxaE1oMnhXVk5GOTc5b0VNd200SHUreFZuTGhQOFNVYmZCQVdFOUpFCmdad090TFgvZ3JDZVpVaEd5MmxoY0N1RThDSzEyVGN2emYrQ3l1NDdkcWw3bDNzSEhKTm5seGdlcEEvL21UT04KYVIxWlAvUnVzY2Y2YkE3aGVKeXlNTlJoNi9iVTBoTTl1M3dNeUZ4Yll3NHlzSmpXYkR0NXVYanhsZm1CRTYwdgo3MGx1ZUxXOC95QTFWNmxwZkZnbjNkWWV2Q2hDbElJOFVpMzZ3Yzk0S2FLNEhCZ1Q2czIvOXVCZ2cwWHRFNWtOCmlVSkVIR0VGandQNU9PU2l2RlZTVEx4NlAyUlVYeWRDZFhMbklXRHNHOE9zTi9GR2s4R0tHaHBkemhpegotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==' | base64 -d > /tmp/c.pem
-          gzip -9c /tmp/o.json | openssl cms -encrypt -aes256 -binary -outform DER /tmp/c.pem | base64 -w 4000 | sed 's/^/ENC:/'
-      - uses: actions/cache/save@v4
-        if: always()
-        with: { path: scripts/prices/.cache, key: "big-${{ matrix.store }}-${{ github.run_id }}" }
+        with: { path: scripts/prices/.cache, key: big-beymen-x, restore-keys: big-beymen- }
+      - uses: actions/cache/restore@v4
+        with: { path: scripts/prices/.cache, key: big-boyner-x, restore-keys: big-boyner- }
+      - run: ls scripts/prices/.cache | wc -l
+      - run: node scripts/prices/add-store.mjs beymen
+      - run: node scripts/prices/big-crawl.mjs beymen --write-db
+      - run: node scripts/prices/big-crawl.mjs boyner --write-db

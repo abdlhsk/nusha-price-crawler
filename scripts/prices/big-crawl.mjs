@@ -7,7 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { Fetcher, UA, buildSlugIndex, parseRobots } from "./lib.mjs";
 import { BIG_STORES } from "./big-stores.mjs";
-import { matchBigStoreUrl } from "./big-match.mjs";
+import { dropPriceOutliers, matchBigStoreUrl } from "./big-match.mjs";
 
 /** store_offers'ta ayrı bir alan yok: sepet fiyatı ürün adının sonundaki bu işaretle taşınır (site: src/lib/offers.ts BASKET_MARK). */
 export const BASKET_MARK = " · sepette";
@@ -61,22 +61,17 @@ for (let n = 1; !stopped && n <= Math.min(lastPage, MAX); n++) {
   if (n === 1) { total = list.total; lastPage = list.rows.length ? Math.ceil(total / list.rows.length) + 1 : 1; log(`${store.name}: ${total} ürün, sayfada ${list.rows.length}, ~${lastPage} sayfa, bekleme ${delay / 1000} sn`); }
   if (!list.rows.length) { if (n < lastPage) errors.push(`sayfa ${n}: ürün okunamadı`); if (errors.length >= 5) stopped = true; continue; }
   ok++;
-  const fresh = list.rows.filter((x) => !all.has(x.external_id));
-  fresh.forEach((x) => all.set(x.external_id, x));
-  if (WRITE && fresh.length) {
-    const now = new Date().toISOString(), rows = [];
-    for (const x of fresh) {
-      const { reason, ...m } = matchBigStoreUrl(index, x.product_url, { inPerfumeCategory: true });
-      if (!m.perfume_id) continue;
-      const { basket, source, ...y } = x;
-      rows.push({ store_id: storeId, country_code: store.country, ...y, title_raw: y.title_raw + (basket ? BASKET_MARK : ""), last_seen_at: now, price_updated_at: now, ...m });
-    }
-    if (rows.length) await db("POST", "store_offers?on_conflict=store_id,external_id", rows, "resolution=merge-duplicates,return=minimal");
-    matched += rows.length;
-  }
+  for (const x of list.rows) if (!all.has(x.external_id)) all.set(x.external_id, x);
 }
 const complete = !stopped && MAX >= lastPage && all.size >= total * 0.95;
-if (WRITE) {
+if (WRITE) { // tur yarıda kalsa bile okunanlar yazılır
+  const now = new Date().toISOString();
+  const rows = dropPriceOutliers([...all.values()].flatMap(({ basket, source, ...x }) => {
+    const { reason, ...m } = matchBigStoreUrl(index, x.product_url, { inPerfumeCategory: true, title: x.title_raw });
+    return m.perfume_id ? [{ store_id: storeId, country_code: store.country, ...x, title_raw: x.title_raw + (basket ? BASKET_MARK : ""), last_seen_at: now, price_updated_at: now, ...m }] : [];
+  }));
+  for (let i = 0; i < rows.length; i += 200) await db("POST", "store_offers?on_conflict=store_id,external_id", rows.slice(i, i + 200), "resolution=merge-duplicates,return=minimal");
+  matched = rows.length;
   // Tam turda listede artık görünmeyen ürün satışta değildir.
   if (complete) await db("PATCH", `store_offers?store_id=eq.${storeId}&last_seen_at=lt.${encodeURIComponent(startedAt)}`, { in_stock: false }, "return=minimal");
   if (runId) await db("PATCH", `store_feed_runs?id=eq.${runId}`, { finished_at: new Date().toISOString(), urls_seen: pages, rows_ok: all.size, rows_matched: matched, error: errors.length ? errors.join(" | ").slice(0, 1000) : null }, "return=minimal");
