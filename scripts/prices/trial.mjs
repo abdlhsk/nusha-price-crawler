@@ -3,9 +3,9 @@
 // Veritabanına bağlanmaz, secret kullanmaz, dosyaya fiyat yazmaz; sonucu yalnızca loga basar.
 import { Fetcher, UA, jsonLdProducts, looksLikeProductUrl, parseProductPage, parseRobots, parseSitemap } from "./lib.mjs";
 import { BIG_STORES } from "./big-stores.mjs";
+import { isPerfumeSlug, productSlug } from "./big-match.mjs";
 
-const PAGES = 5, MAPS = 4;
-const PERFUME = /parfum|(^|[-_/])(edp|edt|edc|extrait|cologne)([-_.]|$)|eau-de/i;
+const PAGES = 5, MAPS = 3;
 const KNOWN = /sauvage|eros|la-vie-est-belle|black-opium|libre|good-girl|aventus|invictus|acqua-di-gio|bleu/i;
 const only = process.argv[2];
 const fetcher = new Fetcher();
@@ -21,7 +21,18 @@ for (const s of BIG_STORES.filter((x) => !only || x.key === only)) {
   const delay = Math.max(robots.crawlDelaySec ?? 0, s.minDelaySec) * 1000;
   log(`  robots: grup=${robots.groupUsed}, yasak kural=${robots.disallowCount}, bekleme=${delay / 1000} sn, sitemap=${robots.sitemaps.join(" ")}`);
   const isProduct = (u) => (s.productRe ? s.productRe.test(u) : looksLikeProductUrl(u)) && robots.allowed(u);
-  const rank = (u) => (/en\//.test(u) ? 9 : /parfum|kozmetik|cosmetic/i.test(u) ? 0 : /product|urun/i.test(u) ? 1 : 2);
+  const rank = (u) => (/en\/|image/.test(u) ? 9 : /parfum|kozmetik|cosmetic/i.test(u) ? 0 : /product|urun/i.test(u) ? 1 : 2);
+  if (s.listing) { // yalnızca tek liste sayfası: ürün bağlantısı ve fiyat sayfada hazır mı?
+    if (!robots.allowed(s.listing)) { log("  liste sayfası robots'ta kapalı"); continue; }
+    const r = await fetcher.get(s.listing, delay);
+    if (r.status !== 200) { stop(r, s.listing); continue; }
+    const links = [...new Set([...r.text.matchAll(/href="([^"]*\/p_[^"?#]+_\d+)"/g)].map((m) => new URL(m[1], s.origin).href))];
+    log(`  liste: ${r.text.length} karakter, ürün bağlantısı ${links.length}, toplam=${r.text.match(/\(?(\d[\d.]*)\s*Ürün\)?/)?.[1]}, 2. sayfa robots=${robots.allowed(`${s.listing}?sayfa=2`)}`);
+    links.slice(0, 48).forEach((u) => log(`    ${productSlug(u)}`));
+    const i = links[0] ? r.text.indexOf(new URL(links[0]).pathname) : -1;
+    log(`    ham parça: ${r.text.slice(i - 200, i + 2500).replace(/\s+/g, " ")}`);
+    continue;
+  }
   let queue = robots.sitemaps.length ? [...robots.sitemaps] : [`${s.origin}/sitemap.xml`];
   const urls = new Set();
   let stopped = false;
@@ -31,11 +42,12 @@ for (const s of BIG_STORES.filter((x) => !only || x.key === only)) {
     const r = await fetcher.get(u, delay);
     if (r.status !== 200) { stopped = stop(r, u); if (stopped) break; continue; }
     const sm = parseSitemap(r.text);
-    if (sm.isIndex) { queue.push(...sm.locs); log(`  ${u}: ${sm.locs.length} alt dosya, örnek: ${sm.locs.slice(0, 12).join(" ")}`); }
-    else { const p = sm.locs.filter(isProduct); p.forEach((x) => urls.add(x)); log(`  ${u}: ${sm.locs.length} adres, ürün ${p.length}, parfüm ${p.filter((x) => PERFUME.test(x)).length}, örnek: ${sm.locs.slice(0, 3).join(" ")}`); }
+    if (sm.isIndex || sm.locs.every((l) => /\.xml(\.gz)?$/.test(l))) { queue.push(...sm.locs); log(`  ${u}: ${sm.locs.length} alt dosya, örnek: ${sm.locs.slice(0, 12).join(" ")}`); }
+    else { const p = sm.locs.filter(isProduct); p.forEach((x) => urls.add(x)); log(`  ${u}: ${sm.locs.length} adres, ürün ${p.length}, parfüm ${p.filter((x) => isPerfumeSlug(productSlug(x))).length}, örnek: ${sm.locs.slice(0, 3).join(" ")}`); }
   }
   if (stopped) { log("  mağaza durduruldu"); continue; }
-  const perfumes = [...urls].filter((u) => PERFUME.test(u));
+  const perfumes = [...urls].filter((u) => isPerfumeSlug(productSlug(u)));
+  log(`  örnek adlar: ${perfumes.filter((_, i) => i % Math.ceil(perfumes.length / 150 || 1) === 0).map(productSlug).join(" ")}`);
   const pick = [...perfumes.filter((u) => KNOWN.test(u)), ...perfumes.filter((u) => !KNOWN.test(u))].slice(0, PAGES);
   log(`  çekilmeyen sitemap: ${queue.length}; parfüm adresi ${perfumes.length}`);
   for (const u of pick) {
