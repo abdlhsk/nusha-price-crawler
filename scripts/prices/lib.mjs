@@ -283,40 +283,49 @@ export function matchTitle(index, title) {
 
 // ── URL slug'ından eşleştirme (sitemap'teki ürün adresinden, sayfa çekmeden) ──
 // Varyant sözcükleri: slug'da fazladan geçiyorsa (ve parfüm adında yoksa) FARKLI ürün sayılır, eşleştirilmez.
-const VARIANT_WORDS = new Set(["absolu", "absolue", "absolute", "intense", "intens", "intensely", "elixir", "extreme", "extrait", "cologne", "concentree", "noir", "sport", "night", "nuit", "royal", "limited", "edition", "collector", "flanker", "private", "reserve", "legend", "gold", "silver", "black", "white", "red", "blue"]);
+const VARIANT_WORDS = new Set(["absolu", "absolue", "absolute", "intense", "intens", "intensely", "elixir", "extreme", "extrait", "cologne", "concentree", "noir", "sport", "night", "nuit", "royal", "limited", "edition", "collector", "flanker", "private", "reserve", "legend", "gold", "silver", "black", "white", "red", "blue", "forever", "essence"]);
 // Slug'da fazladan geçmesi eşleşmeyi bozmayan sözcükler (konsantrasyon etiketi, boy, "dekant" vb.).
 const CONC_WORDS = new Set(["edt", "edp", "edc", "eau", "toilette", "parfum", "de", "pour", "tester", "decant", "dekant", "ml", "set", "sample", "numune", "mini", "orijinal", "original", "kutulu"]);
-const TRAILING = new Set(["tester", "decant", "dekant", "ml", "set", "sample", "numune", "mini", "orijinal", "original", "kutulu"]);
+const TRAILING = new Set(["edp", "edt", "tester", "decant", "dekant", "ml", "set", "sample", "numune", "mini", "deluxe", "travel", "vintage", "orijinal", "original", "kutulu"]);
 const isYear = (t) => /^(19|20)\d\d$/.test(t);
+/** Ad sözcükleri. Marka sitede "Rabanne", mağazalarda "Paco Rabanne": "paco" atılır. */
+const words = (s) => { const t = normalizeTr(s).split(" ").filter(Boolean); return t.filter((x, i) => !(x === "paco" && t[i + 1] === "rabanne")); };
 
 const CONC_PHRASES = [["edp", ["eau", "de", "parfum"]], ["edt", ["eau", "de", "toilette"]], ["edc", ["eau", "de", "cologne"]]];
 /**
- * Konsantrasyonu addan ayırır: "edp" ile "eau de parfum" aynı sayılır. Sondaki tek başına "parfum" da konsantrasyondur;
- * "le parfum", "extrait de parfum" gibi kalıplar adın parçasıdır, ayrılmaz.
- * @returns {{conc: "edp"|"edt"|"edc"|"parfum"|null, base: string[]}}
+ * Konsantrasyonu addan ayırır: "edp" ile "eau de parfum" aynı sayılır. Sondaki "parfum" / "le parfum" da konsantrasyondur;
+ * "extrait de parfum" gibi kalıplar adın parçasıdır, ayrılmaz.
+ * @returns {{concs: string[], le: boolean, base: string[]}} concs: öncelik sırasıyla ("parfum edp" yazılmışsa önce parfum)
  */
 function splitConcentration(tokens) {
-  for (const [conc, words] of CONC_PHRASES) {
-    const at = tokens.indexOf(conc);
-    if (at >= 0) return { conc, base: tokens.filter((_, i) => i !== at) };
-    const i = tokens.findIndex((_, k) => words.every((w, n) => tokens[k + n] === w));
-    if (i >= 0) return { conc, base: [...tokens.slice(0, i), ...tokens.slice(i + words.length)] };
+  const concs = [];
+  let base = tokens, le = false;
+  let last = base.length - 1;
+  while (last >= 0 && (/^\d+$/.test(base[last]) || TRAILING.has(base[last]))) last--;
+  if (last > 0 && base[last] === "parfum" && base[last - 1] !== "de") {
+    le = base[last - 1] === "le";
+    base = base.filter((_, i) => i !== last && !(le && i === last - 1));
+    concs.push("parfum");
   }
-  let last = tokens.length - 1;
-  while (last >= 0 && (/^\d+$/.test(tokens[last]) || TRAILING.has(tokens[last]))) last--;
-  if (last > 0 && tokens[last] === "parfum" && !["le", "de"].includes(tokens[last - 1])) return { conc: "parfum", base: tokens.filter((_, i) => i !== last) };
-  return { conc: null, base: tokens };
+  for (const [conc, phrase] of CONC_PHRASES) {
+    const before = base.length;
+    base = base.filter((t) => t !== conc);
+    const i = base.findIndex((_, k) => phrase.every((w, n) => base[k + n] === w));
+    if (i >= 0) base = [...base.slice(0, i), ...base.slice(i + phrase.length)];
+    if (base.length < before) concs.push(conc);
+  }
+  return { concs, le, base };
 }
 
 export function buildSlugIndex(perfumes) {
   return perfumes.map((p) => {
-    const all = normalizeTr(p.search_text).split(" ").filter(Boolean);
-    const { conc, base } = splitConcentration(all.filter((t) => !isYear(t)));
+    const all = words(p.search_text);
+    const { concs, le, base } = splitConcentration(all.filter((t) => !isYear(t)));
     const req = [...new Set(base)];
     // Adı yalnızca marka olan parfüm ("Bottega Veneta" / marka Bottega Veneta): kimliği markadan ibaret, her marka ürününe yapışmasın.
     const brand = new Set(normalizeTr(p.brands?.name ?? "").split(" ").filter(Boolean));
     const nameOnlyEmpty = brand.size > 0 && req.every((t) => brand.has(t));
-    return { id: p.id, req, conc, text: p.search_text, nameOnlyEmpty };
+    return { id: p.id, req, conc: concs[0] ?? null, le, years: all.filter(isYear), text: p.search_text, nameOnlyEmpty };
   }).filter((p) => p.req.length + (p.conc ? 1 : 0) >= 2);
 }
 
@@ -325,25 +334,42 @@ export const slugOfUrl = (u) => decodeURIComponent(new URL(u).pathname.split("/"
 
 const noMatch = (reason, match_score = null) => ({ perfume_id: null, match_method: null, match_score, reason });
 
+/** Aynı ad ve konsantrasyondan birden çok sürüm varsa: önce slug'daki yıl, sonra yılı yazmayan sürüm. Başka yılın sürümü seçilmez. */
+function pickVersion(list, years) {
+  const exact = list.filter((c) => c.years.some((y) => years.includes(y)));
+  if (exact.length) return exact;
+  const plain = list.filter((c) => !c.years.length);
+  return plain.length ? plain : years.length ? [] : list;
+}
+
 /**
  * Önce ad (konsantrasyonsuz) en uzun eşleşen parfümler bulunur, sonra aralarından konsantrasyona göre seçilir:
  * aynı konsantrasyon varsa o; yoksa konsantrasyonu yazmayan ana parfüm; ikisi de yoksa eşleşme yok.
  * @returns {{perfume_id:number|null, match_method:string|null, match_score:number|null, reason?:string}}
  */
 export function matchSlug(index, slug) {
-  const toks = normalizeTr(slug.replace(/[-_]+/g, " ")).split(" ").filter(Boolean);
-  const { conc, base } = splitConcentration(toks);
+  const toks = words(slug.replace(/[-_]+/g, " "));
+  const { concs, le, base } = splitConcentration(toks);
+  const years = toks.filter(isYear);
   const set = new Set(base); // "eau de parfum"daki "eau" ada sayılmaz: "Sauvage Eau de Parfum", "Eau Sauvage" değildir
   const cands = index.filter((p) => p.req.every((t) => set.has(t)));
   if (!cands.length) return noMatch("eşleşen parfüm yok");
   const maxLen = Math.max(...cands.map((c) => c.req.length));
   const longest = cands.filter((c) => c.req.length === maxLen);
-  const same = conc ? longest.filter((c) => c.conc === conc) : [];
-  const best = same.length ? same : longest.filter((c) => c.conc === null);
-  if (!best.length) return noMatch(`konsantrasyon farkı: ${conc ?? "yazmıyor"}`);
+  const plain = longest.filter((c) => c.conc === null);
+  let best = [];
+  // Yıl birebir tutuyorsa ve konsantrasyon çelişmiyorsa yıl kazanır ("L'Heure Bleue 2026").
+  if (years.length) best = longest.filter((c) => (c.conc === null || concs.includes(c.conc)) && c.years.some((y) => years.includes(y)));
+  for (const conc of concs) {
+    if (best.length) break;
+    const same = longest.filter((c) => c.conc === conc);
+    best = pickVersion(same.some((c) => c.le === le) ? same.filter((c) => c.le === le) : same, years); // "Le Parfum" ile "Parfum" ayrıysa ayrı kalır
+  }
+  if (!best.length) best = plain;
+  if (!best.length) return noMatch(`konsantrasyon farkı: ${concs[0] ?? "yazmıyor"}`);
   if (new Set(best.map((b) => b.id)).size > 1) return noMatch(`belirsiz (${best.length} aday)`);
   const p = best[0];
-  const extra = toks.filter((t) => !p.req.includes(t) && !/^\d+$/.test(t));
+  const extra = toks.filter((t) => !p.req.includes(t) && !/^\d+$/.test(t) && !(p.le && t === "le"));
   const variant = extra.filter((t) => VARIANT_WORDS.has(t) && !(t === "cologne" && p.conc === "edc"));
   if (variant.length) return noMatch(`varyant farkı: ${variant.join(",")}`);
   const rest = extra.filter((t) => !CONC_WORDS.has(t) && !(t === "cologne" && p.conc === "edc"));

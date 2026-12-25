@@ -45,7 +45,7 @@ for (const store of STORES) {
     examples.set(slugOfUrl(r.product_url), `${nameOf.get(r.perfume_id) ?? "yok"} → ${nameOf.get(m.perfume_id) ?? `yok (${m.reason})`}`);
   }
   console.log(`  değişecek: ${moved} satır başka parfüme, ${linked} satır yeni bağlanacak, ${unlinked} satır bağsız kalacak`);
-  for (const [slug, e] of [...examples].slice(0, 40)) console.log(`    ${slug}: ${e}`);
+  for (const [slug, e] of [...examples].slice(0, 400)) console.log(`    ${slug}: ${e}`);
   if (!APPLY) continue;
   for (const [k, ids] of groups) {
     const [perfume_id, match_method, match_score] = JSON.parse(k);
