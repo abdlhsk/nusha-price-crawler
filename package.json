@@ -8,6 +8,6 @@
   "scripts": {
     "dry-run": "node scripts/prices/crawl.mjs --nightly --dry-run",
     "test": "node --test scripts/prices/*.test.mjs",
-    "check": "node --check scripts/prices/crawl.mjs && node --check scripts/prices/lib.mjs && node --check scripts/prices/match-urls.mjs && node --check scripts/prices/rematch.mjs && node --check scripts/prices/stores.mjs"
+    "check": "node --check scripts/prices/crawl.mjs && node --check scripts/prices/lib.mjs && node --check scripts/prices/match-urls.mjs && node --check scripts/prices/rematch.mjs && node --check scripts/prices/stores.mjs && node --check scripts/prices/big-crawl.mjs && node --check scripts/prices/add-store.mjs"
   }
 }
