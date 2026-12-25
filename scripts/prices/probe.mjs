@@ -1,0 +1,12 @@
+import { Fetcher, parseRobots } from "./lib.mjs";
+const f = new Fetcher(); const log = console.log;
+const at = (t, re, n = 6, b = 150, a = 350) => [...t.matchAll(re)].slice(0, n).forEach((m) => log("   ~", t.slice(Math.max(0, m.index - b), m.index + a).replace(/\s+/g, " ")));
+const B = (await f.get("https://www.beymen.com/tr/kozmetik-parfum-30897", 10000)); log("BEYMEN", B.status, B.fromCache, B.text.length);
+at(B.text, /"productPromotions":\[[^\]]/g, 3, 0, 900); at(B.text, /[Ss]epette/g, 6); at(B.text, /"(total\w*|pageCount|page\w*|itemCount|productCount)":/gi, 10, 20, 80); at(B.text, /sayfa=/g, 4, 80, 80);
+const L = (await f.get("https://www.boyner.com.tr/kadin-parfum-x-g3731-c4001", 10000)); log("BOYNER", L.status, L.fromCache, L.text.length);
+at(L.text, /5\.?295[.,]5/g, 5, 900, 300); at(L.text, /"(total\w*|pageCount|page\w*|itemCount|productCount)\\?":/gi, 10, 20, 80); at(L.text, /href="[^"]*[?&](page|sayfa|p)=\d/g, 5, 0, 150); at(L.text, /rel="next"/g, 2, 200, 200);
+at(L.text, /application\/ld\+json/g, 4, 0, 900);
+const rob = parseRobots((await f.get("https://www.boyner.com.tr/robots.txt", 10000)).text);
+for (const q of ["?page=2", "?sayfa=2", "?p=2"]) log(q, rob.allowed("https://www.boyner.com.tr/kadin-parfum-x-g3731-c4001" + q));
+log("istek", f.requests);
+const P = (await f.get("https://www.boyner.com.tr/versace-crystal-noir-edt-90-ml-parfum-p-466742", 10000)); log("ÜRÜN", P.fromCache); at(P.text, /Sepette/g, 4, 300, 300);
