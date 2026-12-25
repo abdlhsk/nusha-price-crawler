@@ -21,6 +21,7 @@ const cases = {
   "elie-saab-le-parfum-edp": 10, "elie-saab-le-parfum-absolu": null, "versace-eros-edp": 11, "bottega-veneta-knot-edp": null,
   "paco-rabanne-invictus-parfum": 13, "paco-rabanne-invictus-edt": 14, "hermes-voyage-d-hermes-parfum-edp": 16, "hermes-voyage-d-hermes-edt": 15,
   "jean-paul-gaultier-le-male-parfum": 18, "jean-paul-gaultier-le-male-le-parfum": 18, "jean-paul-gaultier-le-male-edt": 17, "gucci-guilty-pour-homme-parfum-5-ml-deluxe": 19,
+  "gucci-guilty-parfum-pour-homme": 19, "elie-saab-le-parfum-edp-10-ml-deluxe": 10,
   "guerlain-l-heure-bleue-edp-2026": 21, "guerlain-l-heure-bleue-edp": 22, "giorgio-armani-acqua-di-gio-profondo-edp-2020": 23, "giorgio-armani-acqua-di-gio-profondo-edp-2024": 24,
   "chloe-l-eau-de-parfum-lumineuse-edp-1-2-ml-sample": 25, "narciso-rodriguez-for-her-forever-edp": null,
 };

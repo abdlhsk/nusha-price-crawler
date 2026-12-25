@@ -285,7 +285,7 @@ export function matchTitle(index, title) {
 // Varyant sözcükleri: slug'da fazladan geçiyorsa (ve parfüm adında yoksa) FARKLI ürün sayılır, eşleştirilmez.
 const VARIANT_WORDS = new Set(["absolu", "absolue", "absolute", "intense", "intens", "intensely", "elixir", "extreme", "extrait", "cologne", "concentree", "noir", "sport", "night", "nuit", "royal", "limited", "edition", "collector", "flanker", "private", "reserve", "legend", "gold", "silver", "black", "white", "red", "blue", "forever", "essence"]);
 // Slug'da fazladan geçmesi eşleşmeyi bozmayan sözcükler (konsantrasyon etiketi, boy, "dekant" vb.).
-const CONC_WORDS = new Set(["edt", "edp", "edc", "eau", "toilette", "parfum", "de", "pour", "tester", "decant", "dekant", "ml", "set", "sample", "numune", "mini", "orijinal", "original", "kutulu"]);
+const CONC_WORDS = new Set(["edt", "edp", "edc", "eau", "toilette", "parfum", "de", "pour", "tester", "decant", "dekant", "ml", "set", "sample", "numune", "mini", "deluxe", "travel", "vintage", "orijinal", "original", "kutulu"]);
 const TRAILING = new Set(["edp", "edt", "tester", "decant", "dekant", "ml", "set", "sample", "numune", "mini", "deluxe", "travel", "vintage", "orijinal", "original", "kutulu"]);
 const isYear = (t) => /^(19|20)\d\d$/.test(t);
 /** Ad sözcükleri. Marka sitede "Rabanne", mağazalarda "Paco Rabanne": "paco" atılır. */
@@ -302,6 +302,7 @@ function splitConcentration(tokens) {
   let base = tokens, le = false;
   let last = base.length - 1;
   while (last >= 0 && (/^\d+$/.test(base[last]) || TRAILING.has(base[last]))) last--;
+  if (last > 2 && base[last - 1] === "pour" && base[last - 2] === "parfum") last -= 2; // "guilty parfum pour homme" = "guilty pour homme parfum"
   if (last > 0 && base[last] === "parfum" && base[last - 1] !== "de") {
     le = base[last - 1] === "le";
     base = base.filter((_, i) => i !== last && !(le && i === last - 1));
