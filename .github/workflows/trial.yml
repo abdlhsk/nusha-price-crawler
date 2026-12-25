@@ -16,7 +16,7 @@ jobs:
         with: { node-version: 24 }
       - uses: actions/cache/restore@v4 # aynı gün içinde aynı sayfa ikinci kez istenmesin
         with: { path: scripts/prices/.cache, key: "trial-${{ github.run_id }}", restore-keys: trial- }
-      - run: node scripts/prices/trial.mjs
+      - run: node scripts/prices/trial.mjs beymen boyner # Gratis denendi, yeniden istenmez
       - uses: actions/cache/save@v4
         if: always()
         with: { path: scripts/prices/.cache, key: "trial-${{ github.run_id }}" }

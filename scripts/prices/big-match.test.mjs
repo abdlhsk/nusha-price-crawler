@@ -18,3 +18,11 @@ const cases = {
   "https://x/dior-sauvage-elixir-erkek-parfum-60-ml-p-1": null,
 };
 for (const [url, id] of Object.entries(cases)) test(url, () => assert.equal(matchBigStoreUrl(index, url).perfume_id, id));
+
+import { parseBeymenListing } from "./big-listing.mjs";
+test("Beymen listesi: ad, ml, liste fiyatı, stok; sepet indirimi fiyata yazılmaz", () => {
+  const item = (id, extra) => JSON.stringify({ productId: id, displayName: "Oud Wood 50 ml \"Erkek\" {x} Parfüm", brandName: "Tom Ford", productUrl: `/tr/p_tom-ford-oud-wood_${id}`, actualPrice: 21100, secondPrice: 14770, productStatus: "in_stock", isOutOfStock: false, tagParams: { a: 1 }, ...extra });
+  const rows = parseBeymenListing(`<script>[${item(1)},${item(1)},${item(2, { productStatus: "out_of_stock" })}]</script>`, "https://www.beymen.com");
+  assert.equal(rows.length, 2);
+  assert.deepEqual([rows[0].size_ml, rows[0].price, rows[0].basket_price, rows[0].in_stock, rows[1].in_stock], [50, 21100, 14770, true, false]);
+});
