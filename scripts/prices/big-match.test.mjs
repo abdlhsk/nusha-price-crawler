@@ -23,14 +23,22 @@ const cases = {
 };
 for (const [url, id] of Object.entries(cases)) test(url, () => assert.equal(matchBigStoreUrl(index, url).perfume_id, id));
 
-import { parseBeymenListing } from "./big-listing.mjs";
-test("Beymen listesi: ad, ml, liste fiyatı, stok; sepet indirimi fiyata yazılmaz", () => {
-  const item = (id, extra) => JSON.stringify({ productId: id, displayName: "Oud Wood 50 ml \"Erkek\" {x} Parfüm", brandName: "Tom Ford", productUrl: `/tr/p_tom-ford-oud-wood_${id}`, actualPrice: 21100, secondPrice: 14770, productStatus: "in_stock", isOutOfStock: false, tagParams: { a: 1 }, ...extra });
-  const rows = parseBeymenListing(`<script>[${item(1)},${item(1)},${item(2, { productStatus: "out_of_stock" })}]</script>`, "https://www.beymen.com");
-  assert.equal(rows.length, 2);
-  assert.deepEqual([rows[0].size_ml, rows[0].price, rows[0].basket_price, rows[0].in_stock, rows[1].in_stock], [50, 21100, 14770, true, false]);
+import { parseBeymenListing, parseBoynerListing } from "./big-listing.mjs";
+test("Beymen listesi: koşulsuz sepet indirimi fiyat olur ve işaretlenir, koşullusu yok sayılır", () => {
+  const item = (id, extra) => JSON.stringify({ productId: id, displayName: "Oud Wood 50 ml \"Erkek\" {x} Parfüm", brandName: "Tom Ford", productUrl: `/tr/p_tom-ford-oud-wood_${id}`, actualPrice: 21100, productStatus: "in_stock", isOutOfStock: false, productPromotions: [], ...extra });
+  const promo = (t) => ({ productPromotions: [{ campaignTitle: t, promotedPrice: 14770, showPrice: true }] });
+  const { rows, total } = parseBeymenListing(`<script>{"totalCount":5072,"products":[${item(1)},${item(1)},${item(2, promo("Sepette %30"))},${item(3, promo("Sepette 2. ürüne %30"))},${item(4, { productStatus: "out_of_stock" })}]}</script>`, "https://www.beymen.com");
+  assert.equal(total, 5072);
+  assert.deepEqual(rows.map((r) => [r.price, r.basket, r.in_stock]), [[21100, false, true], [14770, true, true], [21100, false, true], [21100, false, false]]);
+  assert.equal(rows[0].size_ml, 50);
 });
-
+test("Boyner listesi: bestOffer = sepette, eski fiyat yazılmaz", () => {
+  const p = (id, PriceInfo) => ({ Title: "Versace Crystal Noir Edt 90 ml Parfüm", Stock: 129, Colors: [{ Url: `versace-crystal-noir-edt-90-ml-parfum-p-${id}` }], PriceInfo });
+  const data = { a: { TotalCount: 3666, Products: [p(1, { Price: "5.295,50", OldPrice: "7.565", CampaignType: "bestOffer" }), p(2, { Price: "7.565", OldPrice: null, CampaignType: null })] } };
+  const { rows, total } = parseBoynerListing(`<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script>`, "https://www.boyner.com.tr");
+  assert.equal(total, 3666);
+  assert.deepEqual(rows.map((r) => [r.price, r.basket, r.size_ml, r.product_url]), [[5295.5, true, 90, "https://www.boyner.com.tr/versace-crystal-noir-edt-90-ml-parfum-p-1"], [7565, false, 90, "https://www.boyner.com.tr/versace-crystal-noir-edt-90-ml-parfum-p-2"]]);
+});
 test("parfüm kategorisinden gelen adreste edp/parfum yazmasa da eşleşir, deodorant elenir", () => {
   const o = { inPerfumeCategory: true };
   assert.equal(matchBigStoreUrl(index, "https://x/tr/p_creed-millesime-aventus-100ml_304349", o).perfume_id, 6);
