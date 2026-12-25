@@ -15,7 +15,7 @@
 import { mkdirSync, writeFileSync, existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Fetcher, CACHE_DIR, OUT_DIR, UA, buildIndex, looksLikeProductUrl, matchTitle, parseProductPage, parseRobots, parseSitemap } from "./lib.mjs";
+import { Fetcher, CACHE_DIR, OUT_DIR, UA, buildIndex, looksLikeProductUrl, matchSlug, buildSlugIndex, matchTitle, parseProductPage, parseRobots, parseSitemap, slugOfUrl } from "./lib.mjs";
 import { STORES } from "./stores.mjs";
 
 const args = process.argv.slice(2);
@@ -77,18 +77,31 @@ async function loadPerfumeIndex() {
   return buildIndex(rows);
 }
 
+/** Kayıtlı eşleşme listesini bugünkü kurallarla yeniden eşleştirir; kural düzeltmesi haftalık yenilemeyi beklemez. Parfüm listesi yoksa kayıtlı eşleşme kalır. */
+function refreshMatches(list) {
+  const file = join(CACHE_DIR, "perfumes.json");
+  if (!existsSync(file)) return list;
+  const slugIndex = buildSlugIndex(JSON.parse(readFileSync(file, "utf8")).rows);
+  if (!slugIndex.length) return list;
+  const out = list.map((m) => ({ ...m, ...matchSlug(slugIndex, slugOfUrl(m.url)) }));
+  const kept = out.filter((m) => m.perfume_id);
+  log(`  eşleşme listesi güncellendi: ${out.filter((m, i) => m.perfume_id && m.perfume_id !== list[i].perfume_id).length} URL başka parfüme geçti, ${out.length - kept.length} URL çıkarıldı`);
+  return kept;
+}
+
 async function crawlStore(store, index) {
   const rep = { store: store.name, store_id: store.id, origin: store.origin, startedAt: new Date().toISOString(), errors: [], rows: [], pagesFetched: 0, stopped: null };
   const floor = Math.max(store.minDelaySec ?? 0, MIN_DELAY_DEFAULT);
   if (dbw) await dbw.openRun(rep);
-  let nightlyUrls = null;
+  let nightlyUrls = null, nightlyList = null;
   const nightlyState = NIGHTLY ? loadState() : null;
   if (NIGHTLY) {
     const mf = join(OUT_DIR, `matched-urls-${store.id}.json`);
     if (!existsSync(mf)) { rep.errors.push("kayıtlı eşleşme listesi yok: node crawl.mjs --count-only && node match-urls.mjs"); return rep; }
     const ageDays = (Date.now() - statSync(mf).mtimeMs) / 86_400_000;
     if (ageDays > MATCH_MAX_AGE_DAYS) { rep.errors.push(`eşleşme listesi ${Math.floor(ageDays)} günlük (>${MATCH_MAX_AGE_DAYS}); önce sitemap yenilenmeli`); return rep; }
-    nightlyUrls = JSON.parse(readFileSync(mf, "utf8")).matched.map((m) => m.url);
+    nightlyList = refreshMatches(JSON.parse(readFileSync(mf, "utf8")).matched);
+    nightlyUrls = nightlyList.map((m) => m.url);
   }
   if (NIGHTLY && DRY) { // hiç ağ isteği yok
     const delay = offlineDelaySec(store);
@@ -145,7 +158,7 @@ async function crawlStore(store, index) {
   if (NIGHTLY || flag("matched-only")) { // yalnızca sitedeki parfümlerle slug'dan eşleşen URL'ler (match-urls.mjs çıktısı)
     const f = join(OUT_DIR, `matched-urls-${store.id}.json`);
     if (!existsSync(f)) { rep.errors.push(`${f} yok; önce match-urls.mjs çalıştırın`); return rep; }
-    const list = JSON.parse(readFileSync(f, "utf8")).matched;
+    const list = nightlyList ?? JSON.parse(readFileSync(f, "utf8")).matched;
     slugMatch = new Map(list.map((m) => [m.url, m]));
     candidates = NIGHTLY ? nightlyUrls : productUrls.filter((u) => slugMatch.has(u));
   }

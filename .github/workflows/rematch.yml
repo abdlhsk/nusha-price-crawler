@@ -1,0 +1,30 @@
+# Veritabanındaki teklifleri güncel eşleştirme kurallarıyla yeniden bağlar. Yalnızca elle başlatılır; mağazalara istek atmaz.
+# Varsayılan kuru çalıştırmadır: sayıları ve değişecek satırları yazar, hiçbir şeyi değiştirmez.
+name: rematch
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Değişiklikleri veritabanına yaz"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: prices # gece taramasıyla aynı anda çalışmasın
+  cancel-in-progress: false
+jobs:
+  rematch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/prices/rematch.mjs ${{ inputs.apply && '--apply' || '' }}

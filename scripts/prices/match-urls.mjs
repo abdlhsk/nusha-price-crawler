@@ -4,13 +4,12 @@
 // Kullanım: node scripts/prices/match-urls.mjs   (ağ isteği yok; yalnızca yerel dosyalar)
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CACHE_DIR, OUT_DIR, buildSlugIndex, matchSlug } from "./lib.mjs";
+import { CACHE_DIR, OUT_DIR, buildSlugIndex, matchSlug, slugOfUrl } from "./lib.mjs";
 import { STORES } from "./stores.mjs";
 
 const pf = join(CACHE_DIR, "perfumes.json");
 if (!existsSync(pf)) { console.error("perfumes.json önbelleği yok; önce crawl.mjs çalıştırın."); process.exit(1); }
 const index = buildSlugIndex(JSON.parse(readFileSync(pf, "utf8")).rows);
-const slugOf = (u) => decodeURIComponent(new URL(u).pathname.split("/").filter(Boolean).pop() ?? "");
 const summary = [];
 for (const s of STORES) {
   const f = join(OUT_DIR, `sitemap-urls-${s.id}.json`);
@@ -20,8 +19,8 @@ for (const s of STORES) {
   const seen = new Set();
   for (const url of urls) {
     if (seen.has(url)) continue; seen.add(url);
-    const m = matchSlug(index, slugOf(url));
-    (m.perfume_id ? matched : rejected).push({ url, slug: slugOf(url), ...m });
+    const m = matchSlug(index, slugOfUrl(url));
+    (m.perfume_id ? matched : rejected).push({ url, slug: slugOfUrl(url), ...m });
   }
   const ids = new Set(matched.map((m) => m.perfume_id));
   writeFileSync(join(OUT_DIR, `matched-urls-${s.id}.json`), JSON.stringify({ store: s.name, complete, total: seen.size, matched, rejected: rejected.slice(0, 500) }, null, 1));

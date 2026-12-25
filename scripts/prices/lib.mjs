@@ -284,37 +284,71 @@ export function matchTitle(index, title) {
 // ── URL slug'ından eşleştirme (sitemap'teki ürün adresinden, sayfa çekmeden) ──
 // Varyant sözcükleri: slug'da fazladan geçiyorsa (ve parfüm adında yoksa) FARKLI ürün sayılır, eşleştirilmez.
 const VARIANT_WORDS = new Set(["absolu", "absolue", "absolute", "intense", "intens", "intensely", "elixir", "extreme", "extrait", "cologne", "concentree", "noir", "sport", "night", "nuit", "royal", "limited", "edition", "collector", "flanker", "private", "reserve", "legend", "gold", "silver", "black", "white", "red", "blue"]);
-// Konsantrasyon: fazladan geçerse yalnızca DB'de o konsantrasyonlu kardeş parfüm yoksa kabul edilir (aynı ürünün etiketi sayılır).
+// Slug'da fazladan geçmesi eşleşmeyi bozmayan sözcükler (konsantrasyon etiketi, boy, "dekant" vb.).
 const CONC_WORDS = new Set(["edt", "edp", "edc", "eau", "toilette", "parfum", "de", "pour", "tester", "decant", "dekant", "ml", "set", "sample", "numune", "mini", "orijinal", "original", "kutulu"]);
+const TRAILING = new Set(["tester", "decant", "dekant", "ml", "set", "sample", "numune", "mini", "orijinal", "original", "kutulu"]);
 const isYear = (t) => /^(19|20)\d\d$/.test(t);
+
+const CONC_PHRASES = [["edp", ["eau", "de", "parfum"]], ["edt", ["eau", "de", "toilette"]], ["edc", ["eau", "de", "cologne"]]];
+/**
+ * Konsantrasyonu addan ayırır: "edp" ile "eau de parfum" aynı sayılır. Sondaki tek başına "parfum" da konsantrasyondur;
+ * "le parfum", "extrait de parfum" gibi kalıplar adın parçasıdır, ayrılmaz.
+ * @returns {{conc: "edp"|"edt"|"edc"|"parfum"|null, base: string[]}}
+ */
+function splitConcentration(tokens) {
+  for (const [conc, words] of CONC_PHRASES) {
+    const at = tokens.indexOf(conc);
+    if (at >= 0) return { conc, base: tokens.filter((_, i) => i !== at) };
+    const i = tokens.findIndex((_, k) => words.every((w, n) => tokens[k + n] === w));
+    if (i >= 0) return { conc, base: [...tokens.slice(0, i), ...tokens.slice(i + words.length)] };
+  }
+  let last = tokens.length - 1;
+  while (last >= 0 && (/^\d+$/.test(tokens[last]) || TRAILING.has(tokens[last]))) last--;
+  if (last > 0 && tokens[last] === "parfum" && !["le", "de"].includes(tokens[last - 1])) return { conc: "parfum", base: tokens.filter((_, i) => i !== last) };
+  return { conc: null, base: tokens };
+}
 
 export function buildSlugIndex(perfumes) {
   return perfumes.map((p) => {
     const all = normalizeTr(p.search_text).split(" ").filter(Boolean);
-    const req = [...new Set(all.filter((t) => !isYear(t)))];
+    const { conc, base } = splitConcentration(all.filter((t) => !isYear(t)));
+    const req = [...new Set(base)];
     // Adı yalnızca marka olan parfüm ("Bottega Veneta" / marka Bottega Veneta): kimliği markadan ibaret, her marka ürününe yapışmasın.
     const brand = new Set(normalizeTr(p.brands?.name ?? "").split(" ").filter(Boolean));
     const nameOnlyEmpty = brand.size > 0 && req.every((t) => brand.has(t));
-    return { id: p.id, req, text: p.search_text, nameOnlyEmpty };
-  }).filter((p) => p.req.length >= 2);
+    return { id: p.id, req, conc, text: p.search_text, nameOnlyEmpty };
+  }).filter((p) => p.req.length + (p.conc ? 1 : 0) >= 2);
 }
 
-/** @returns {{perfume_id:number|null, match_method:string|null, match_score:number|null, reason?:string}} */
+/** Ürün adresinin son parçası (slug). */
+export const slugOfUrl = (u) => decodeURIComponent(new URL(u).pathname.split("/").filter(Boolean).pop() ?? "");
+
+const noMatch = (reason, match_score = null) => ({ perfume_id: null, match_method: null, match_score, reason });
+
+/**
+ * Önce ad (konsantrasyonsuz) en uzun eşleşen parfümler bulunur, sonra aralarından konsantrasyona göre seçilir:
+ * aynı konsantrasyon varsa o; yoksa konsantrasyonu yazmayan ana parfüm; ikisi de yoksa eşleşme yok.
+ * @returns {{perfume_id:number|null, match_method:string|null, match_score:number|null, reason?:string}}
+ */
 export function matchSlug(index, slug) {
   const toks = normalizeTr(slug.replace(/[-_]+/g, " ")).split(" ").filter(Boolean);
-  const set = new Set(toks);
+  const { conc, base } = splitConcentration(toks);
+  const set = new Set(base); // "eau de parfum"daki "eau" ada sayılmaz: "Sauvage Eau de Parfum", "Eau Sauvage" değildir
   const cands = index.filter((p) => p.req.every((t) => set.has(t)));
-  if (!cands.length) return { perfume_id: null, match_method: null, match_score: null, reason: "eşleşen parfüm yok" };
+  if (!cands.length) return noMatch("eşleşen parfüm yok");
   const maxLen = Math.max(...cands.map((c) => c.req.length));
-  const best = cands.filter((c) => c.req.length === maxLen);
-  if (best.length > 1 && new Set(best.map((b) => b.id)).size > 1) return { perfume_id: null, match_method: null, match_score: null, reason: `belirsiz (${best.length} aday)` };
+  const longest = cands.filter((c) => c.req.length === maxLen);
+  const same = conc ? longest.filter((c) => c.conc === conc) : [];
+  const best = same.length ? same : longest.filter((c) => c.conc === null);
+  if (!best.length) return noMatch(`konsantrasyon farkı: ${conc ?? "yazmıyor"}`);
+  if (new Set(best.map((b) => b.id)).size > 1) return noMatch(`belirsiz (${best.length} aday)`);
   const p = best[0];
   const extra = toks.filter((t) => !p.req.includes(t) && !/^\d+$/.test(t));
-  const variant = extra.filter((t) => VARIANT_WORDS.has(t));
-  if (variant.length) return { perfume_id: null, match_method: null, match_score: null, reason: `varyant farkı: ${variant.join(",")}` };
-  const rest = extra.filter((t) => !CONC_WORDS.has(t));
+  const variant = extra.filter((t) => VARIANT_WORDS.has(t) && !(t === "cologne" && p.conc === "edc"));
+  if (variant.length) return noMatch(`varyant farkı: ${variant.join(",")}`);
+  const rest = extra.filter((t) => !CONC_WORDS.has(t) && !(t === "cologne" && p.conc === "edc"));
   const score = Math.round((p.req.length / (p.req.length + rest.length)) * 100) / 100;
-  if (p.nameOnlyEmpty && rest.length) return { perfume_id: null, match_method: null, match_score: score, reason: `adı yalnızca marka olan parfüme yapışma: ${rest.join(",")}` };
-  if (score < 0.75) return { perfume_id: null, match_method: null, match_score: score, reason: `fazla sözcük: ${rest.join(",")}` };
+  if (p.nameOnlyEmpty && rest.length) return noMatch(`adı yalnızca marka olan parfüme yapışma: ${rest.join(",")}`, score);
+  if (score < 0.75) return noMatch(`fazla sözcük: ${rest.join(",")}`, score);
   return { perfume_id: p.id, match_method: score >= 0.999 ? "exact" : "fuzzy", match_score: score };
 }
