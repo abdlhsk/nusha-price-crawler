@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildSlugIndex } from "../prices/lib.mjs";
-import { priceFromText, priceOf, toRows, zaraProductId, zaraSlug } from "./zara.mjs";
+import { isSetUrl, priceFromText, priceOf, toRows, zaraProductId, zaraSlug } from "./zara.mjs";
 
 const P = (id, name, gender = null) => ({ id, search_text: `zara ${name}`, gender, brands: { name: "Zara" } });
 const index = buildSlugIndex([P(1, "vibrant leather eau de parfum", "Erkek"), P(2, "vibrant leather oud", "Erkek"), P(3, "vibrant leather extreme", "Erkek"), P(4, "vibrant leather summer breeze", "Erkek"), P(5, "orchid", "Kadın"), P(6, "fashionably london", "Kadın"), P(7, "red zara temptation winter 2026", "Kadın"), P(8, "vibrant leather", "Erkek"), P(9, "orchid 2019", "Kadın")]);
@@ -25,6 +25,9 @@ test("fiyat: birim fiyat sayılmaz, indirimli olan alınır, belirsizse boş", (
 
 test("set, çoklu paket ve parfüm olmayan ürün atılır", () => {
   for (const t of ["VIBRANT LEATHER + OUD VIBRANT LEATHER EDP 2 X 60ML ( 2.03 FL.OZ )", "ORCHID & GARDENIA EDP 2X30 ML", "DERİ CEKET"]) assert.equal(zaraSlug(t), null);
+  assert.equal(zaraSlug("A NIGHT EDP 100 ML"), null);
+  assert.equal(isSetUrl(url("vibrant-leather-edp-100-ml--3-38-fl--oz--12-ml--0-41-fl--oz-", "20000001")), true);
+  assert.equal(isSetUrl(url("vibrant-leather-edp-100ml--3-38-fl-oz-", "20210721")), false);
   assert.equal(zaraSlug("VIBRANT LEATHER EDP 100ML (3,38 FL.OZ) | ZARA Türkiye"), "zara-vibrant-leather-edp");
 });
 

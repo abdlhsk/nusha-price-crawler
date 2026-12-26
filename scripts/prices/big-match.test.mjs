@@ -87,3 +87,13 @@ test("Bvlgari Le Gemme Tygar bizde Bvlgari Tygar'dır; Empyr adında Le Gemme ka
   assert.equal(cleanSlug("bvlgari-le-gemme-tygar-edp-125-ml-unisex-parfum"), "bvlgari-tygar-edp");
   assert.equal(cleanSlug("bvlgari-le-gemme-empyr-edp-125-ml-unisex-parfum"), "bvlgari-le-gemme-empyr-edp");
 });
+
+test("Beymen ürün sayfası: sepet fiyatı ve stok okunur, satışta olmayan boş döner", async () => {
+  const { parseBeymenProduct } = await import("./big-listing.mjs");
+  const page = (stock) => `<script type="application/ld+json">{"@type":"Product","name":"Tygar EDP 60 ml","sku":"1","offers":{"@type":"Offer","price":"17650.00","priceCurrency":"TRY","availability":"https://schema.org/${stock}"}}</script>
+    x = {"productPromotions":[{"productId":7,"campaignId":1,"promotedPrice":12355.0,"campaignTitle":"Sepette %30","showPrice":true}]}; {"productId":8,"campaignId":1,"promotedPrice":10.0,"campaignTitle":"Sepette %30","showPrice":true}`;
+  const known = { product_url: "https://www.beymen.com/tr/p_x_7", external_id: "7", title_raw: "Bvlgari Tygar EDP 60 ml", size_ml: 60 };
+  const r = parseBeymenProduct(page("InStock"), known);
+  assert.deepEqual([r.price, r.basket, r.in_stock, r.external_id, r.size_ml], [12355, true, true, "7", 60]);
+  assert.equal(parseBeymenProduct(page("OutOfStock"), known), null);
+});

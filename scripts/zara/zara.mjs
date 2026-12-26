@@ -44,20 +44,23 @@ export function priceOf(r) {
   return null;
 }
 
+/** Adreste iki boy varsa settir ("…-100-ml--3-38-fl-oz--12-ml-…"); başlık kısaltıldığında oradan anlaşılmaz. */
+export const isSetUrl = (url) => (new URL(url).pathname.match(/\d+-?ml(?=-)/g) ?? []).length > 1;
+
 /** Ürün adı → eşleştirme adresi: boy, ons ve seri numarası atılır. Set, çoklu paket ve parfüm olmayan ürün null. */
 export function zaraSlug(title) {
   const t = plain(title).replace(/\s*[|\-–]\s*ZARA\b.*$/i, "");
   if (/\+|\d\s*[x*]\s*\d|\bset\b/i.test(t) || !/\b(edp|edt|edc|parfum|parfüm|cologne|ml)\b/i.test(t)) return null;
   const s = normalizeTr(t.replace(/\(?\s*\d+(?:[.,]\d+)?\s*fl\.?\s*oz\.?\s*\)?/gi, " ").replace(/\d+(?:[.,]\d+)?\s*ml\b/gi, " ").replace(/\bolfactive\b|\bn[º°]?\s*\d{2}\b/gi, " "))
     .replace(/[^a-z0-9]+/g, " ").trim().replace(/^zara /, "").replace(/ /g, "-");
-  return s ? `zara-${s}` : null;
+  return s && !/^a-/.test(s) ? `zara-${s}` : null; // "A Night" ≠ "Night": eşleştirici "a"yı önemsemez
 }
 
 /** Arama sonuçları → ürün başına tek satır. Aynı ürün farklı fiyatla gelirse en yeni tarihli sonuç; tarih ayırmıyorsa fiyat yazılmaz. */
 export function toRows(results, index, now = Date.now()) {
   const products = new Map();
   for (const r of results) {
-    const id = zaraProductId(r.url), slug = id && zaraSlug(r.title);
+    const id = zaraProductId(r.url), slug = id && !isSetUrl(r.url) && zaraSlug(r.title);
     if (!slug) continue;
     const at = Date.parse(r.page_age ?? "") || 0;
     if (!products.has(id)) products.set(id, []);

@@ -1,5 +1,5 @@
 // Liste sayfasındaki hazır ürün kayıtlarını okur: tek istekte onlarca ürün, ürün sayfası çekmeden ad, fiyat ve stok.
-import { parsePrice, sizeFromText } from "./lib.mjs";
+import { parsePrice, parseProductPage, sizeFromText } from "./lib.mjs";
 
 /** text[start] === "{" olan JSON nesnesini (iç içe ve tırnaklı içerikle) ayırıp çözer; bozuksa null. */
 export function jsonObjectAt(text, start) {
@@ -18,14 +18,27 @@ export function jsonObjectAt(text, start) {
 const plainBasket = (t) => /^\s*sepette\b/i.test(t ?? "") && !/ürüne|ürünü|adet|üzeri|alana|kupon|kart/i.test(t);
 const row = (x) => ({ gtin: null, currency: "TRY", source: "listing", ...x });
 
+const beymenBasket = (promotions, actual) => {
+  const promos = promotions.filter((c) => c.showPrice && c.promotedPrice > 0 && c.promotedPrice < actual && plainBasket(c.campaignTitle));
+  return promos.length ? Math.min(...promos.map((c) => c.promotedPrice)) : null;
+};
+
+/** Beymen ürün sayfası: liste kayması yüzünden görülmeyen ürün için. known: veritabanındaki satır (adı ve boyu oradan). Satışta değilse null. */
+export function parseBeymenProduct(html, known) {
+  const p = parseProductPage(html, known.product_url)[0];
+  if (!p?.in_stock || !(p.price > 0)) return null;
+  const promotions = [...html.matchAll(new RegExp(`\\{"productId":${known.external_id},"campaignId"`, "g"))].map((m) => jsonObjectAt(html, m.index)).filter(Boolean);
+  const basket = beymenBasket(promotions, p.price);
+  return row({ product_url: known.product_url, external_id: known.external_id, title_raw: known.title_raw, size_ml: known.size_ml, price: basket ?? p.price, basket: basket !== null, in_stock: true });
+}
+
 /** Beymen: {"productId":…,"actualPrice":…,"productPromotions":[{"campaignTitle":"Sepette %30","promotedPrice":…}]}. → {rows, total} */
 export function parseBeymenListing(html, origin) {
   const seen = new Map();
   for (const m of html.matchAll(/\{"productId":\d+,"displayName"/g)) {
     const p = jsonObjectAt(html, m.index);
     if (!p?.productUrl || !(p.actualPrice > 0) || seen.has(p.productId)) continue;
-    const promos = (p.productPromotions ?? []).filter((c) => c.showPrice && c.promotedPrice > 0 && c.promotedPrice < p.actualPrice && plainBasket(c.campaignTitle));
-    const basket = promos.length ? Math.min(...promos.map((c) => c.promotedPrice)) : null;
+    const basket = beymenBasket(p.productPromotions ?? [], p.actualPrice);
     seen.set(p.productId, row({
       product_url: new URL(p.productUrl, origin).href, external_id: String(p.productId), title_raw: `${p.brandName ?? ""} ${p.displayName}`.trim(),
       size_ml: sizeFromText(p.displayName), price: basket ?? p.actualPrice, basket: basket !== null, in_stock: p.productStatus === "in_stock" && !p.isOutOfStock,

@@ -11,6 +11,7 @@ import { dropPriceOutliers, matchBigStoreUrl } from "./big-match.mjs";
 
 /** store_offers'ta ayrı bir alan yok: sepet fiyatı ürün adının sonundaki bu işaretle taşınır (site: src/lib/offers.ts BASKET_MARK). */
 export const BASKET_MARK = " · sepette";
+const MAX_MISSED = 20, MISSED_DAYS = 3; // listede görülmeyip kendi sayfasından okunan ürünler (mağaza başına, gecede)
 const GONE_AFTER_HOURS = 30; // gece taraması 24 saatte bir: iki tur üst üste görülmeyen ürün
 const args = process.argv.slice(2);
 const opt = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : null; };
@@ -73,6 +74,23 @@ for (const listing of listings) {
   // Tam tur: her listenin bütün sayfaları okundu ve ürünlerin en az %95'i görüldü.
   if (stopped || MAX < lastPage || !listTotal || seen.size + soldOut < listTotal * 0.95) complete = false;
 }
+// Son günlerde satışta görülen ama bu turda listede çıkmayan birkaç ürün kendi sayfasından okunur (liste sayfaları kayınca atlanıyor).
+let recovered = 0;
+if (WRITE && complete && store.parseProduct) {
+  const since = encodeURIComponent(new Date(Date.now() - MISSED_DAYS * 864e5).toISOString());
+  const known = [];
+  for (let off = 0; ; off += 1000) {
+    const page = await (await db("GET", `store_offers?select=product_url,external_id,title_raw,size_ml&store_id=eq.${storeId}&perfume_id=not.is.null&last_seen_at=gte.${since}&order=last_seen_at.desc,id&limit=1000&offset=${off}`)).json();
+    known.push(...page);
+    if (page.length < 1000) break;
+  }
+  for (const k of known.filter((x) => !all.has(x.external_id) && robots.allowed(x.product_url)).slice(0, MAX_MISSED)) {
+    const r = await fetcher.get(k.product_url, delay);
+    if ([401, 403, 429].includes(r.status)) { errors.push(`ürün sayfası: HTTP ${r.status}, mağaza durduruldu`); stopped = true; break; }
+    const x = r.status === 200 && store.parseProduct(r.text, { ...k, title_raw: k.title_raw.replace(BASKET_MARK, "") });
+    if (x) { all.set(x.external_id, x); recovered++; }
+  }
+}
 if (WRITE) { // tur yarıda kalsa bile okunanlar yazılır
   const now = new Date().toISOString();
   const matches = resolveExtraits([...all.values()].map((x) => matchBigStoreUrl(index, store.matchUrl?.(x.product_url) ?? x.product_url, { inPerfumeCategory: true, title: x.title_raw })));
@@ -90,6 +108,6 @@ if (WRITE) { // tur yarıda kalsa bile okunanlar yazılır
 }
 if (DUMP) writeFileSync(DUMP, JSON.stringify([...all.values()].map((x) => [x.product_url, x.title_raw, x.size_ml, x.price, x.basket ? 1 : 0, x.in_stock ? 1 : 0])));
 const v = [...all.values()];
-log(`${store.name}: sayfa ${ok}/${pages}, ürün ${v.length}/${total}, ml'li ${v.filter((x) => x.size_ml).length}, sepet fiyatlı ${v.filter((x) => x.basket).length}, stokta ${v.filter((x) => x.in_stock).length}${WRITE ? `, eşleşip yazılan ${matched}` : ""}, tam tur: ${complete ? "evet" : "hayır"}; istek ${fetcher.requests}; ${UA}`);
+log(`${store.name}: sayfa ${ok}/${pages}, ürün ${v.length}/${total}, ml'li ${v.filter((x) => x.size_ml).length}, sepet fiyatlı ${v.filter((x) => x.basket).length}, stokta ${v.filter((x) => x.in_stock).length}${WRITE ? `, eşleşip yazılan ${matched}` : ""}, tam tur: ${complete ? "evet" : "hayır"}, kendi sayfasından ${recovered}; istek ${fetcher.requests}; ${UA}`);
 if (errors.length) log("Hatalar:\n  " + errors.join("\n  "));
 if (stopped) process.exit(1);
