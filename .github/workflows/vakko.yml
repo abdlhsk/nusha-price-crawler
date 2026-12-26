@@ -1,0 +1,31 @@
+# Vakko parfümlerinin bağlantısı, fiyatı ve stoğu: her gece 01:00 UTC (04:00 Türkiye). Günde iki istek (robots.txt + liste sayfası).
+name: vakko
+on:
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+    inputs:
+      write:
+        description: "Veritabanına yaz (kapalıysa yalnızca sayar)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: vakko
+  cancel-in-progress: false
+jobs:
+  vakko:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/vakko/vakko.mjs ${{ (github.event_name == 'schedule' || inputs.write) && '--write-db' || '' }}
