@@ -74,3 +74,10 @@ test("Cosmoland adresi: sondaki ürün numarası eşleşmeyi bozmaz", () => {
   assert.equal(go("versace-crystal-noir-edp-90-ml-kadin-parfumu-2457"), 8);
   assert.equal(go("dior-sauvage-deodorant-150-ml-333"), null);
 });
+
+test("Cosmoland: farklı yazılan adlar bizdeki ada çevrilir, sürümler karışmaz", () => {
+  const url = (slug) => BIG_STORES.find((s) => s.key === "cosmoland").matchUrl(`https://www.cosmoland.com.tr/${slug}`).split("/").pop();
+  assert.equal(url("afnan-9-pm-edp-100-ml-erkek-parfumu-1"), "afnan-9pm-edp-100-ml-erkek-parfumu-p-1");
+  assert.equal(url("afnan-9-pm-rebel-edp-100-ml-2"), "afnan-9-pm-rebel-edp-100-ml-p-2");
+  assert.equal(url("french-avenue-aether-extrait-de-parfum-100-ml-3"), "french-avenue-aether-100-ml-p-3");
+});
