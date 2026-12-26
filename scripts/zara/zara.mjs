@@ -117,6 +117,10 @@ async function main() {
   const rows = toRows(results, buildSlugIndex(perfumes));
   const ids = new Set(results.map((r) => zaraProductId(r.url)).filter(Boolean));
   console.log(`${searches} arama, ${results.length} sonuç, ${ids.size} Zara Türkiye ürünü; eşleşen ${rows.length} ürün (${new Set(rows.map((r) => r.perfume_id)).size} parfüm), fiyatlı ${rows.filter((r) => r.price).length}; tarihli sonuç ${results.filter((r) => r.page_age).length}`);
+  // Fiyatın neden az ya da çok çıktığı buradan görülür (yalnızca sayılar).
+  const own = results.filter((r) => zaraProductId(r.url)), n = (f) => own.filter(f).length, age = (r) => (Date.now() - Date.parse(r.page_age)) / 864e5;
+  const money = (t) => /\d\s*(TL|TRY|₺)/i.test(plain(t)), more = (r) => (r.extra_snippets ?? []).some(money);
+  console.log(`Türkiye ürün sonuçları ${own.length}: ürün verisi ${n((r) => r.product)}, teklifli ${n((r) => r.product?.offers)}, açıklamada fiyat ${n((r) => money(r.description))}, ek metinde fiyat ${n(more)}, okunabilen ${n(priceOf)}; yaş <30 gün ${n((r) => age(r) < 30)}, <120 ${n((r) => age(r) < 120)}, <365 ${n((r) => age(r) < 365)}, daha eski ${n((r) => age(r) >= 365)}; okunabilen ve <120 gün ${n((r) => priceOf(r) && !(age(r) >= 120))}`);
   if (!WRITE || !rows.length) return;
   const now = new Date().toISOString();
   await db("POST", "store_offers?on_conflict=store_id,external_id", rows.map((r) => ({ store_id: store.id, country_code: "TR", currency: r.price ? "TRY" : null, in_stock: true, last_seen_at: now, price_updated_at: r.price ? now : null, ...r })), "resolution=merge-duplicates,return=minimal");

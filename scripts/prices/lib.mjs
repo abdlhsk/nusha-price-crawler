@@ -398,7 +398,7 @@ const BRAND_ALIASES = {
   "sospiro perfumes": ["xerjoff sospiro"], "casamorati 1888": ["xerjoff casamorati 1888", "xerjoff casamorati", "casamorati"], "ralph lauren": ["polo ralph lauren"], "abercrombie fitch": ["abercrombie and fitch"], "estee lauder": ["este lauder"],
 };
 /** Ürün serisinin adı: yazılıp yazılmaması ürünü değiştirmez. */
-const LINES = ["la collection privee", "collection privee", "maison christian dior", "les exclusifs de", "les exclusifs", "private blend", "le gemme", "replica", "prive", "privee", "luxury collection", "the collection", "pride", "ck", "casamorati", "portraits", "genesis", "switzerland"].map((l) => l.split(" "));
+const LINES = ["la collection privee", "collection privee", "maison christian dior", "les exclusifs de", "les exclusifs", "private blend", "le gemme", "la gemme", "replica", "prive", "privee", "luxury collection", "the collection", "pride", "ck", "casamorati", "portraits", "genesis", "switzerland"].map((l) => l.split(" "));
 const FILLER = new Set(["the", "le", "la", "les", "l", "de", "du", "des", "d", "of", "and", "et", "by", "pour", "for", "in", "a", "s", "i", "new", "yeni", "spray", "sprey", "natural", "vaporisateur", "unisex", "parfumu", "au",
   "sise", "sisesi", "kopya", "batch", "selection", "sold", "out", "gumus", "ekose"]);
 /** Aynı sözcüğün Fransızca/İngilizce ve bozuk yazımları tek biçime çevrilir. */
