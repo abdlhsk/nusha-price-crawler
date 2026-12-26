@@ -13,7 +13,7 @@ export const isPerfumeSlug = (slug) => PERFUME.test(slug) && !NOT_PERFUME.test(s
 
 /** "…-edp-erkek-parfum-100-ml": buradaki "parfum" konsantrasyon değil, ürün türüdür; atılmazsa "Parfum" sürümüyle karışır. */
 export const cleanSlug = (slug) => {
-  const s = slug.replace(/^creed-millesime-/, "creed-").replace(/^frederic-malle-/, "frederic-malle-editions-de-parfums-").replace(/^kilian-/, "by-kilian-").replace(/^lattafa-(?!perfumes-)/, "lattafa-perfumes-").replace(/-refillable(?=-|$)/, "").replace(GENDER, "$1").replace(/(^|-)(erkek|kadin|unisex|bayan|bay)(?=-|$)/g, "$1").replace(/(^|-)(\d+-)?\d+-?ml(?=-|$)/g, "$1")
+  const s = slug.replace(/^creed-millesime-/, "creed-").replace(/^bvlgari-le-gemme-(?!empyr)/, "bvlgari-").replace(/^frederic-malle-/, "frederic-malle-editions-de-parfums-").replace(/^kilian-/, "by-kilian-").replace(/^lattafa-(?!perfumes-)/, "lattafa-perfumes-").replace(/-refillable(?=-|$)/, "").replace(GENDER, "$1").replace(/(^|-)(erkek|kadin|unisex|bayan|bay)(?=-|$)/g, "$1").replace(/(^|-)(\d+-)?\d+-?ml(?=-|$)/g, "$1")
     .replace(/(^|-)(spray|sprey|vapo|natural|dogal)(?=-|$)/g, "$1").replace(/-{2,}/g, "-").replace(/^-|-$/g, "");
   // "crystal-noir-edt-90-ml-parfum": konsantrasyon zaten yazılı, sondaki "parfum" ürün türüdür.
   return /(^|-)(edp|edt|edc)(-|$)/.test(s) ? s.replace(/-parfumu?$/, "") : s;

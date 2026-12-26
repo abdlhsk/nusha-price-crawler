@@ -1,3 +1,4 @@
+import { cleanSlug } from "./big-match.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildSlugIndex } from "./lib.mjs";
@@ -80,4 +81,9 @@ test("Cosmoland: farklı yazılan adlar bizdeki ada çevrilir, sürümler karı�
   assert.equal(url("afnan-9-pm-edp-100-ml-erkek-parfumu-1"), "afnan-9pm-edp-100-ml-erkek-parfumu-p-1");
   assert.equal(url("afnan-9-pm-rebel-edp-100-ml-2"), "afnan-9-pm-rebel-edp-100-ml-p-2");
   assert.equal(url("french-avenue-aether-extrait-de-parfum-100-ml-3"), "french-avenue-aether-100-ml-p-3");
+});
+
+test("Bvlgari Le Gemme Tygar bizde Bvlgari Tygar'dır; Empyr adında Le Gemme kalır", () => {
+  assert.equal(cleanSlug("bvlgari-le-gemme-tygar-edp-125-ml-unisex-parfum"), "bvlgari-tygar-edp");
+  assert.equal(cleanSlug("bvlgari-le-gemme-empyr-edp-125-ml-unisex-parfum"), "bvlgari-le-gemme-empyr-edp");
 });
