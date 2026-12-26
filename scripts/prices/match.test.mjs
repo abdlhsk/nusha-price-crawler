@@ -17,7 +17,7 @@ const index = buildSlugIndex(P);
 const cases = {
   "dior-sauvage-edp-100-ml": 2, "dior-sauvage-eau-de-parfum": 2, "dior-sauvage-edt": 1, "dior-sauvage": 1, "dior-sauvage-parfum": 3, "dior-eau-sauvage-edt": 4,
   "chanel-chance-edp": 6, "chanel-chance-eau-tendre-edp": 7, // adı daha uzun eşleşen, "Chance Eau de Parfum"a yapışmaz
-  "prada-luna-rossa-carbon-edt": 9, "prada-luna-rossa-carbon": null, "prada-luna-rossa-carbon-edp": null,
+  "prada-luna-rossa-carbon-edt": 9, "prada-luna-rossa-carbon": 9, "prada-luna-rossa-carbon-edp": 9, // EDP/EDT farkı sayılmaz
   "elie-saab-le-parfum-edp": 10, "elie-saab-le-parfum-absolu": null, "versace-eros-edp": 11, "bottega-veneta-knot-edp": null,
   "paco-rabanne-invictus-parfum": 13, "paco-rabanne-invictus-edt": 14, "hermes-voyage-d-hermes-parfum-edp": 16, "hermes-voyage-d-hermes-edt": 15,
   "jean-paul-gaultier-le-male-parfum": 18, "jean-paul-gaultier-le-male-le-parfum": 18, "jean-paul-gaultier-le-male-edt": 17, "gucci-guilty-pour-homme-parfum-5-ml-deluxe": 19,

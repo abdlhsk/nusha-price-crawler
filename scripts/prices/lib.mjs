@@ -319,15 +319,16 @@ function splitConcentration(tokens) {
 }
 
 export function buildSlugIndex(perfumes) {
-  return perfumes.map((p) => {
+  const all = perfumes.map((p) => {
     const all = words(p.search_text);
     const { concs, le, base } = splitConcentration(all.filter((t) => !isYear(t)));
     const req = [...new Set(base)];
     // Adı yalnızca marka olan parfüm ("Bottega Veneta" / marka Bottega Veneta): kimliği markadan ibaret, her marka ürününe yapışmasın.
     const brand = new Set(normalizeTr(p.brands?.name ?? "").split(" ").filter(Boolean));
     const nameOnlyEmpty = brand.size > 0 && req.every((t) => brand.has(t));
-    return { id: p.id, req, conc: concs[0] ?? null, le, years: all.filter(isYear), text: p.search_text, nameOnlyEmpty };
-  }).filter((p) => p.req.length + (p.conc ? 1 : 0) >= 2);
+    return { id: p.id, req, conc: concs[0] ?? null, le, years: all.filter(isYear), text: p.search_text, nameOnlyEmpty, brand: p.brands?.name ?? "", gender: p.gender ?? null };
+  });
+  return Object.assign(all.filter((p) => p.req.length + (p.conc ? 1 : 0) >= 2), { all });
 }
 
 /** Ürün adresinin son parçası (slug). */
@@ -348,7 +349,7 @@ function pickVersion(list, years) {
  * aynı konsantrasyon varsa o; yoksa konsantrasyonu yazmayan ana parfüm; ikisi de yoksa eşleşme yok.
  * @returns {{perfume_id:number|null, match_method:string|null, match_score:number|null, reason?:string}}
  */
-export function matchSlug(index, slug) {
+function matchExact(index, slug) {
   const toks = words(slug.replace(/[-_]+/g, " "));
   const { concs, le, base } = splitConcentration(toks);
   const years = toks.filter(isYear);
@@ -377,5 +378,182 @@ export function matchSlug(index, slug) {
   const score = Math.round((p.req.length / (p.req.length + rest.length)) * 100) / 100;
   if (p.nameOnlyEmpty && rest.length) return noMatch(`adı yalnızca marka olan parfüme yapışma: ${rest.join(",")}`, score);
   if (score < 0.75) return noMatch(`fazla sözcük: ${rest.join(",")}`, score);
-  return { perfume_id: p.id, match_method: score >= 0.999 ? "exact" : "fuzzy", match_score: score };
+  return { perfume_id: p.id, match_method: score >= 0.999 ? "exact" : "fuzzy", match_score: score, extra: rest };
+}
+
+// ── Yakın eşleşme: kesin kural bulamazsa ──
+// Kural (site sahibi, 26.12.2026): EDP/EDT farkı sayılmaz, ad en az %85 uyuyorsa aranan parfümdür.
+// Tek şart: fazladan ya da eksik bir sözcük başka ürünü gösteriyorsa ("Erba Pura Magica" ≠ "Erba Pura") eşleşmez.
+export const MIN_SIMILARITY = 0.85;
+
+/** Marka adının mağazalarda çoğu kez yazılmayan ekleri: "Sospiro Perfumes" → "Sospiro", "Memo Paris" → "Memo". */
+const BRAND_SUFFIX = new Set(["perfumes", "perfume", "parfums", "parfum", "fragrances", "fragrance", "parfumeur", "perfumery", "cosmetics", "beauty", "paris", "london", "milano", "prives", "createur", "editions", "de", "artisan", "natural"]);
+/** Mağazaların markaya verdiği başka adlar (sitedeki ad → mağazadakiler). */
+const BRAND_ALIASES = {
+  "maison martin margiela": ["maison margiela", "margiela"], "giorgio armani": ["emporio armani", "armani"], "hugo boss": ["boss", "hugo"],
+  "mugler": ["thierry mugler"], "yves saint laurent": ["ysl"], "dolce gabbana": ["dolce and gabbana", "dolce ve gabbana", "d g"], "viktor rolf": ["viktor and rolf"],
+  "maison francis kurkdjian": ["francis kurkdjian", "mfk"], "by kilian": ["kilian"], "salvatore ferragamo": ["ferragamo"], "ermenegildo zegna": ["zegna"],
+  "haute fragrance company hfc": ["hfc", "haute fragrance company"], "bvlgari": ["bulgari"], "parfums de marly": ["marly"], "initio parfums prives": ["initio"],
+  "frederic malle editions de parfums": ["frederic malle", "editions de parfums frederic malle"], "l artisan parfumeur": ["l artisan", "artisan parfumeur"],
+  "sospiro perfumes": ["xerjoff sospiro"], "casamorati 1888": ["xerjoff casamorati 1888", "xerjoff casamorati", "casamorati"], "ralph lauren": ["polo ralph lauren"], "abercrombie fitch": ["abercrombie and fitch"], "estee lauder": ["este lauder"],
+};
+/** Ürün serisinin adı: yazılıp yazılmaması ürünü değiştirmez. */
+const LINES = ["la collection privee", "collection privee", "maison christian dior", "les exclusifs de", "les exclusifs", "private blend", "le gemme", "replica", "prive", "privee", "luxury collection", "the collection", "pride", "ck", "casamorati", "portraits", "genesis", "switzerland"].map((l) => l.split(" "));
+const FILLER = new Set(["the", "le", "la", "les", "l", "de", "du", "des", "d", "of", "and", "et", "by", "pour", "for", "in", "a", "s", "i", "new", "yeni", "spray", "sprey", "natural", "vaporisateur", "unisex", "parfumu", "au",
+  "sise", "sisesi", "kopya", "batch", "selection", "sold", "out", "gumus", "ekose"]);
+/** Aynı sözcüğün Fransızca/İngilizce ve bozuk yazımları tek biçime çevrilir. */
+const SPELLING = { musc: "musk", exclusive: "exclusif", sensual: "sensuel", italy: "italie", absolue: "absolu", absolute: "absolu", aoud: "oud", gentlemen: "gentleman", caf: "cafe", aqva: "aqua", ambre: "amber", vanille: "vanilla", jasmin: "jasmine", intens: "intense" };
+const MALE = new Set(["homme", "man", "men", "him", "uomo", "erkek", "bay", "masculine"]), FEMALE = new Set(["femme", "woman", "women", "her", "donna", "kadin", "bayan", "feminine"]);
+const genderOf = (tokens) => { const m = tokens.some((t) => MALE.has(t)), f = tokens.some((t) => FEMALE.has(t)); return m === f ? null : m ? "Erkek" : "Kadın"; };
+
+const HARMLESS_EXTRA = new Set([...FILLER, ...MALE, ...FEMALE, ...LINES.flat()]);
+
+const indexOfPhrase = (tokens, phrase) => tokens.findIndex((_, i) => phrase.every((w, n) => tokens[i + n] === w));
+const without = (tokens, phrase) => { const i = indexOfPhrase(tokens, phrase); return i < 0 ? tokens : [...tokens.slice(0, i), ...tokens.slice(i + phrase.length)]; };
+
+function brandVariants(name) {
+  const full = normalizeTr(name).split(" ").filter(Boolean);
+  const list = [full, ...(BRAND_ALIASES[full.join(" ")] ?? []).map((a) => a.split(" "))];
+  let short = full;
+  while (short.length > 1 && BRAND_SUFFIX.has(short.at(-1))) short = short.slice(0, -1);
+  if (short.length < full.length && short.join("").length >= 4) list.push(short);
+  return [...new Map(list.map((v) => [v.join(" "), v])).values()].sort((a, b) => b.length - a.length);
+}
+
+/** Addan boy, konsantrasyon, seri adı ve cinsiyet sözcüklerini ayırır; karşılaştırma kalanla yapılır. */
+function nameParts(tokens) {
+  const { concs, base } = splitConcentration(tokens.filter((t) => !isYear(t)).map((t) => SPELLING[t] ?? t));
+  let core = base;
+  for (const line of LINES) if (core.length > line.length) core = without(core, line);
+  const main = core.filter((t) => !FILLER.has(t) && !MALE.has(t) && !FEMALE.has(t));
+  // extrait ayrı tutulur: yalnızca extrait satılıyorsa aynı parfümdür (resolveExtraits), ikisi de satılıyorsa değildir.
+  const extrait = main.length > 1 && main.includes("extrait");
+  const joined = core.filter((t) => !MALE.has(t) && !FEMALE.has(t) && !(extrait && ["extrait", "de", "parfum"].includes(t))).join(""); // "dor" = "d or", "mans" = "man s"
+  return { concs: extrait ? concs.filter((c) => c !== "parfum") : concs, years: tokens.filter(isYear), gender: genderOf(core), extrait, joined, main: main.length ? main.filter((t) => !extrait || (t !== "extrait" && t !== "parfum")) : core };
+}
+
+function editDistance(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b.length];
+}
+const similarity = (a, b) => 1 - editDistance(a, b) / Math.max(a.length, b.length, 1);
+
+/** Adların uyumu (0–1). Yalnızca yazım farkı kabul edilir; karşılığı olmayan sözcük ya da farklı sayı 0 verir. */
+function nameSimilarity(p, want, vocab) {
+  if (p.joined && p.joined === want.joined) return 1;
+  const a = p.main, b = want.main, ja = a.join(""), jb = b.join("");
+  if (ja === jb) return 1; // "9 pm" = "9pm"
+  const left = [...b];
+  let restA = [];
+  for (const t of a) { const i = left.indexOf(t); if (i >= 0) left.splice(i, 1); else restA.push(t); }
+  if (!restA.length && !left.length) return 1; // sözcük sırası farklı
+  if (!left.length && restA.every((t) => /^\d+$/.test(t)) && ja.length > 6) return 0.95; // mağaza addaki sayıyı yazmamış ("Baccarat Rouge 540")
+  const ra = restA.join(""), rb = left.join("");
+  if (ra === rb) return 1;
+  if (/\d/.test(ra + rb) || Math.min(ra.length, rb.length) < 4) return 0;
+  // İki sözcük de bilinen adlarda geçiyorsa yazım hatası değil, ayrı adlardır ("Rose" / "Rosee").
+  if (left.every((t) => vocab.has(t)) || similarity(ra, rb) < 0.75) return 0;
+  return similarity(ja, jb);
+}
+
+const nearCache = new WeakMap();
+function nearIndex(index) {
+  if (nearCache.has(index)) return nearCache.get(index);
+  const byBrand = new Map(), vocab = new Set();
+  for (const p of index.all ?? index) {
+    if (!p.brand) continue;
+    const tokens = normalizeTr(p.text).split(" ").filter(Boolean), brand = normalizeTr(p.brand).split(" ").filter(Boolean);
+    const starts = brand.every((t, i) => tokens[i] === t);
+    let name = starts ? tokens.slice(brand.length) : tokens;
+    if (!name.length) continue;
+    const variants = brandVariants(p.brand);
+    for (const v of variants) if (name.length > v.length && v.every((t, i) => name[i] === t)) { name = name.slice(v.length); break; } // "Gucci Gucci Guilty"
+    const entry = { id: p.id, sex: p.gender ?? null, ...nameParts(name) };
+    entry.main.forEach((t) => vocab.add(t));
+    if (!byBrand.has(p.brand)) byBrand.set(p.brand, { variants, list: [] });
+    byBrand.get(p.brand).list.push(entry);
+  }
+  const near = { brands: [...byBrand.values()], vocab };
+  nearCache.set(index, near);
+  return near;
+}
+
+const LIGHT = new Set(["edp", "edt", "edc"]); // aralarındaki fark sayılmaz; "Parfum" ayrı üründür
+const kind = (concs) => (concs[0] === "parfum" ? "parfum" : null);
+
+/** sex: mağazanın ürün adında yazan cinsiyet ("Erkek"/"Kadın"), varsa. */
+export function matchNear(index, slug, sex = null) {
+  const { brands, vocab } = nearIndex(index);
+  // Boy atılır: "100-ml", "1-5-ml" (1,5 ml), "10-ml-1" (sondaki sayı mağazanın sıra numarası).
+  const toks = normalizeTr(slug.replace(/[-_]+/g, " ")).replace(/(^| )(\d \d|\d+) ?ml( \d$)?(?= |$)/g, " ").split(" ").filter((t) => t && t !== "ml");
+  // Marka adresin başında olmalı; en uzun marka adı kazanır ("Al Haramain" ≠ "Al …").
+  let found = [];
+  for (const b of brands) for (const v of b.variants) if (v.every((t, i) => toks[i] === t)) { found.push({ b, v }); break; }
+  if (!found.length) { // marka adında tek harf hatası ("Marc Jacibs")
+    for (const b of brands) for (const v of b.variants) {
+      const own = v.join(" "), theirs = toks.slice(0, v.length).join(" ");
+      if (own.length >= 9 && Math.abs(own.length - theirs.length) <= 1 && own[0] === theirs[0] && editDistance(own, theirs) === 1) { found.push({ b, v }); break; }
+    }
+  }
+  const longest = Math.max(0, ...found.map((f) => f.v.length));
+  found = found.filter((f) => f.v.length === longest);
+  let best = [], top = 0;
+  for (const { b, v } of found) {
+    let after = toks.slice(v.length);
+    for (const w of b.variants) if (after.length > w.length && w.every((t, i) => after[i] === t)) { after = after.slice(w.length); break; } // "giorgio-armani-emporio-armani-…"
+    const rest = after.filter((t) => !(TRAILING.has(t) && t !== "edp" && t !== "edt") && t !== "spray");
+    if (!rest.length) continue;
+    const want = nameParts(rest);
+    for (const p of b.list) {
+      if (kind(p.concs) !== kind(want.concs) || (p.extrait && !want.extrait)) continue;
+      if (p.years.length && want.years.length && !p.years.some((y) => want.years.includes(y))) continue;
+      const sexP = p.gender ?? p.sex, sexW = want.gender ?? sex;
+      if (p.gender === "Erkek" && !sexW) continue; // adında "for Men" olan sürüm, cinsiyeti yazmayan ürüne verilmez (asıl ürün çoğu kez kadın sürümüdür)
+      if (!want.gender && sex && p.gender === null && (p.sex === null || p.sex === "Unisex")) { /* mağaza etiketi unisex parfümü elemez */ } else
+      if (sexW && sexP !== sexW && !(p.gender === null && sexP === null)) continue; // "for Men" yazan ürün kadın ya da unisex parfüme gitmez
+      const s = nameSimilarity(p, want, vocab);
+      if (s < MIN_SIMILARITY || s < top) continue;
+      if (s > top) { top = s; best = []; }
+      best.push({ ...p, exactConc: LIGHT.has(want.concs[0]) && p.concs[0] === want.concs[0], exactSex: p.gender === (want.gender ?? sex), exactExtrait: p.extrait === want.extrait, want });
+    }
+  }
+  if (!best.length) return null;
+  // Aynı adda birden çok sürüm: önce cinsiyeti, sonra konsantrasyonu, sonra yılı tutan; hâlâ birden çoksa karar verilmez.
+  for (const pick of [(c) => c.exactExtrait, (c) => c.exactSex, (c) => c.exactConc, (c) => c.years.some((y) => c.want.years.includes(y)), (c) => !c.years.length, (c) => !c.concs.length]) {
+    if (best.length > 1 && best.some(pick)) best = best.filter(pick);
+  }
+  if (new Set(best.map((b) => b.id)).size > 1) return noMatch(`belirsiz (${best.length} aday)`);
+  const hit = { perfume_id: best[0].id, match_method: "fuzzy", match_score: Math.round(Math.min(top, 0.99) * 100) / 100, near: true };
+  return best[0].exactExtrait ? hit : { ...noMatch("varyant farkı: extrait"), extraitOf: hit };
+}
+
+/**
+ * Extrait yazan ürünler: mağaza aynı parfümün başka sürümünü satmıyorsa o parfümün kendisidir (Nishane, Maison Crivelli…),
+ * satıyorsa ayrı üründür ("B683" / "B683 Extrait"). rows: matchSlug sonuçlarını taşıyan bütün mağaza ürünleri.
+ */
+export function resolveExtraits(rows) {
+  const plain = new Set(rows.filter((r) => r.perfume_id).map((r) => r.perfume_id));
+  return rows.map(({ extraitOf, ...r }) => {
+    if (r.perfume_id || !extraitOf || plain.has(extraitOf.perfume_id)) return r;
+    const { reason, ...rest } = r;
+    return { ...rest, ...extraitOf };
+  });
+}
+
+/** Önce kesin kural, bulamazsa yakın eşleşme (marka yazımı, EDP/EDT farkı, küçük yazım farkları). */
+export function matchSlug(index, slug, sex = null) {
+  const m = matchExact(index, slug);
+  if (m.perfume_id && m.match_method === "exact") return m;
+  if (m.perfume_id) { // adı tutuyor ama fazladan sözcük var: "La Vie Est Belle Rose" ≠ "La Vie Est Belle"
+    const near = matchNear(index, slug, sex);
+    if (near?.perfume_id) return near;
+    const words = m.extra.filter((t) => !HARMLESS_EXTRA.has(t));
+    return words.length ? noMatch(`fazla sözcük: ${words.join(",")}`, m.match_score) : m;
+  }
+  return matchNear(index, slug, sex) ?? m;
 }

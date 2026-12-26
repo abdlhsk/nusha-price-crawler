@@ -5,7 +5,7 @@
 //   ... --max-pages 2                                       # küçük deneme
 // Kurallar: önce robots.txt; aynı anda tek istek; 403/429'da durur. Yalnızca ad, ml, fiyat, stok ve bağlantı alınır.
 import { writeFileSync } from "node:fs";
-import { Fetcher, UA, buildSlugIndex, parseRobots } from "./lib.mjs";
+import { Fetcher, UA, buildSlugIndex, parseRobots, resolveExtraits } from "./lib.mjs";
 import { BIG_STORES } from "./big-stores.mjs";
 import { dropPriceOutliers, matchBigStoreUrl } from "./big-match.mjs";
 
@@ -27,7 +27,7 @@ async function db(method, path, body, prefer) {
 async function loadIndex() {
   const rows = [];
   for (let off = 0; ; off += 1000) {
-    const page = await (await db("GET", `perfumes?select=id,search_text,brands(name)&order=id&limit=1000&offset=${off}`)).json();
+    const page = await (await db("GET", `perfumes?select=id,search_text,gender,brands(name)&order=id&limit=1000&offset=${off}`)).json();
     rows.push(...page);
     if (page.length < 1000) return buildSlugIndex(rows);
   }
@@ -74,9 +74,10 @@ for (const listing of listings) {
 }
 if (WRITE) { // tur yarıda kalsa bile okunanlar yazılır
   const now = new Date().toISOString();
-  const rows = dropPriceOutliers([...all.values()].flatMap(({ basket, source, ...x }) => {
-    const { reason, ...m } = matchBigStoreUrl(index, store.matchUrl?.(x.product_url) ?? x.product_url, { inPerfumeCategory: true, title: x.title_raw });
-    return m.perfume_id && !(store.exactOnly && m.match_method !== "exact") ? [{ store_id: storeId, country_code: store.country, ...x, title_raw: x.title_raw + (basket ? BASKET_MARK : ""), last_seen_at: now, price_updated_at: now, ...m }] : [];
+  const matches = resolveExtraits([...all.values()].map((x) => matchBigStoreUrl(index, store.matchUrl?.(x.product_url) ?? x.product_url, { inPerfumeCategory: true, title: x.title_raw })));
+  const rows = dropPriceOutliers([...all.values()].flatMap(({ basket, source, ...x }, i) => {
+    const { reason, near, extra, ...m } = matches[i];
+    return m.perfume_id && !(store.exactOnly && m.match_method !== "exact" && !near) ? [{ store_id: storeId, country_code: store.country, ...x, title_raw: x.title_raw + (basket ? BASKET_MARK : ""), last_seen_at: now, price_updated_at: now, ...m }] : [];
   }));
   for (let i = 0; i < rows.length; i += 200) await db("POST", "store_offers?on_conflict=store_id,external_id", rows.slice(i, i + 200), "resolution=merge-duplicates,return=minimal");
   matched = rows.length;

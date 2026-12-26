@@ -15,7 +15,7 @@
 import { mkdirSync, writeFileSync, existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Fetcher, CACHE_DIR, OUT_DIR, UA, buildIndex, looksLikeProductUrl, matchSlug, buildSlugIndex, matchTitle, parseProductPage, parseRobots, parseSitemap, slugOfUrl } from "./lib.mjs";
+import { Fetcher, CACHE_DIR, OUT_DIR, UA, buildIndex, looksLikeProductUrl, matchSlug, buildSlugIndex, matchTitle, resolveExtraits, parseProductPage, parseRobots, parseSitemap, slugOfUrl } from "./lib.mjs";
 import { STORES } from "./stores.mjs";
 
 const args = process.argv.slice(2);
@@ -60,14 +60,14 @@ async function loadPerfumeIndex() {
   const file = join(CACHE_DIR, "perfumes.json");
   if (existsSync(file)) {
     const c = JSON.parse(readFileSync(file, "utf8"));
-    if (Date.now() - c.at < 24 * 3600e3 && c.rows[0]?.brands !== undefined) return buildIndex(c.rows); // eski biçimde marka yoksa yenile
+    if (Date.now() - c.at < 24 * 3600e3 && c.rows[0]?.brands !== undefined && c.rows[0]?.gender !== undefined) return buildIndex(c.rows); // eski biçimde marka ya da cinsiyet yoksa yenile
   }
   // Parfüm listesi her çalıştırmada Supabase'den okunur (depoda tutulmaz). Okuma anahtarı: publishable varsa o, yoksa service role.
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!base || !key) { log("! Eşleştirme için NEXT_PUBLIC_SUPABASE_URL ve bir Supabase anahtarı gerekir; eşleştirme atlandı."); return []; }
   const rows = [];
   for (let from = 0; ; from += 1000) {
-    const res = await fetch(`${base}/rest/v1/perfumes?select=id,search_text,brands(name)&order=id`, { headers: { apikey: key, Authorization: `Bearer ${key}`, Range: `${from}-${from + 999}` } });
+    const res = await fetch(`${base}/rest/v1/perfumes?select=id,search_text,gender,brands(name)&order=id`, { headers: { apikey: key, Authorization: `Bearer ${key}`, Range: `${from}-${from + 999}` } });
     if (!res.ok) { log("! Parfüm listesi okunamadı:", res.status); return []; }
     const page = await res.json();
     rows.push(...page);
@@ -83,7 +83,7 @@ function refreshMatches(list) {
   if (!existsSync(file)) return list;
   const slugIndex = buildSlugIndex(JSON.parse(readFileSync(file, "utf8")).rows);
   if (!slugIndex.length) return list;
-  const out = list.map((m) => ({ ...m, ...matchSlug(slugIndex, slugOfUrl(m.url)) }));
+  const out = resolveExtraits(list.map((m) => ({ ...m, ...matchSlug(slugIndex, slugOfUrl(m.url)) })));
   const kept = out.filter((m) => m.perfume_id);
   log(`  eşleşme listesi güncellendi: ${out.filter((m, i) => m.perfume_id && m.perfume_id !== list[i].perfume_id).length} URL başka parfüme geçti, ${out.length - kept.length} URL çıkarıldı`);
   return kept;

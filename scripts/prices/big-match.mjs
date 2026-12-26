@@ -1,6 +1,6 @@
 // Büyük mağaza adresleri için parfüm süzgeci ve slug temizliği. Dekantçı kurallarına (lib.mjs) dokunmaz.
 // Dekantçıda "set/deodorant" yoktur; büyük mağazada vardır ve parfüm fiyatı sanılmamalıdır.
-import { matchSlug, slugOfUrl } from "./lib.mjs";
+import { matchNear, matchSlug, slugOfUrl } from "./lib.mjs";
 
 const PERFUME = /(^|-)(parfum|parfumu|edp|edt|edc|extrait|cologne|kolonya|eau-de-(parfum|toilette|cologne))(-|$)/;
 const NOT_PERFUME = /(^|-)(deodorant|deo|roll-on|stick|set|seti|setler|kofre|losyon|losyonu|lotion|sampuan|sampuani|dus|jeli|sabun|sabunu|krem|kremi|balm|balsam|mum|mumu|sac|vucut|body|mist|oda|kokusu|oto|araba|difuzor|parfumsuz|parfumlu|mascara|maskara|ruj|ruju|sprey-deodorant|after-shave|tiras|kolonyali|mendil|tester|numune|refill|yedek|travel-spray|yagi|spf|calendar|takvimi)(-|$)/;
@@ -36,13 +36,17 @@ export function matchBigStoreUrl(index, url, { inPerfumeCategory = false, title 
   const slug = productSlug(url);
   if (inPerfumeCategory ? NOT_PERFUME.test(slug) : !isPerfumeSlug(slug)) return no("parfüm değil");
   if (MULTIPACK.test(title)) return no("çoklu paket");
-  const clean = cleanSlug(slug), m = matchSlug(index, clean);
+  const clean = cleanSlug(slug), sex = /(^|-)(erkek|bay|men-s)(-|$)/.test(slug) ? "Erkek" : /(^|-)(kadin|bayan|women-s)(-|$)/.test(slug) ? "Kadın" : null;
+  let m = matchSlug(index, clean, sex);
   if (!m.perfume_id) return m;
   const { text } = index.find((p) => p.id === m.perfume_id);
   if (isParfumVersion(title) && !/(^|\s)(?<!\bde )parfum(\s|$)/.test(text)) return no("Parfum sürümü listede yok");
+  if (m.near) return m; // fazla sözcük denetimi yakın eşleşmenin içinde yapıldı
   const known = new Set(text.split(" "));
   const extra = clean.split("-").filter((t) => t && !/^\d+$/.test(t) && !known.has(t) && !NEUTRAL.has(t) && !HARMLESS.has(t));
-  return extra.length ? no(`fazla sözcük: ${extra.join(",")}`) : m;
+  if (!extra.length) return m;
+  m = matchNear(index, clean, sex);
+  return m?.perfume_id ? m : no(`fazla sözcük: ${extra.join(",")}`);
 }
 
 /**

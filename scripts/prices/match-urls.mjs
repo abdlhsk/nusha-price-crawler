@@ -4,7 +4,7 @@
 // Kullanım: node scripts/prices/match-urls.mjs   (ağ isteği yok; yalnızca yerel dosyalar)
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CACHE_DIR, OUT_DIR, buildSlugIndex, matchSlug, slugOfUrl } from "./lib.mjs";
+import { CACHE_DIR, OUT_DIR, buildSlugIndex, matchSlug, resolveExtraits, slugOfUrl } from "./lib.mjs";
 import { STORES } from "./stores.mjs";
 
 const pf = join(CACHE_DIR, "perfumes.json");
@@ -17,11 +17,8 @@ for (const s of STORES) {
   const { urls, complete } = JSON.parse(readFileSync(f, "utf8"));
   const matched = [], rejected = [];
   const seen = new Set();
-  for (const url of urls) {
-    if (seen.has(url)) continue; seen.add(url);
-    const m = matchSlug(index, slugOfUrl(url));
-    (m.perfume_id ? matched : rejected).push({ url, slug: slugOfUrl(url), ...m });
-  }
+  for (const url of urls) seen.add(url);
+  for (const m of resolveExtraits([...seen].map((url) => ({ url, slug: slugOfUrl(url), ...matchSlug(index, slugOfUrl(url)) })))) (m.perfume_id ? matched : rejected).push(m);
   const ids = new Set(matched.map((m) => m.perfume_id));
   writeFileSync(join(OUT_DIR, `matched-urls-${s.id}.json`), JSON.stringify({ store: s.name, complete, total: seen.size, matched, rejected: rejected.slice(0, 500) }, null, 1));
   const reasons = {};

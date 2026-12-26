@@ -2,7 +2,7 @@
 // Veritabanındaki teklifleri (store_offers) bugünkü eşleştirme kurallarıyla yeniden parfümlere bağlar. Mağazalara istek atmaz.
 // Varsayılan kuru çalıştırma: yalnızca sayıları ve değişecekleri yazar. --apply ile perfume_id / match_method / match_score güncellenir.
 // Elle ya da barkodla yapılmış eşleşmelere (manual, gtin) dokunulmaz. Satır silinmez, fiyat değişmez.
-import { buildSlugIndex, matchSlug, slugOfUrl } from "./lib.mjs";
+import { buildSlugIndex, matchSlug, resolveExtraits, slugOfUrl } from "./lib.mjs";
 import { STORES } from "./stores.mjs";
 
 const APPLY = process.argv.includes("--apply");
@@ -21,7 +21,7 @@ async function readAll(path) {
   }
 }
 
-const perfumes = await readAll("perfumes?select=id,search_text,brands(name)&order=id");
+const perfumes = await readAll("perfumes?select=id,search_text,gender,brands(name)&order=id");
 if (!perfumes.length) throw new Error("Parfüm listesi boş geldi; hiçbir şey değiştirilmedi.");
 const index = buildSlugIndex(perfumes);
 const nameOf = new Map(perfumes.map((p) => [p.id, p.search_text]));
@@ -35,9 +35,10 @@ for (const store of STORES) {
   const groups = new Map(); // aynı yeni değere giden satırlar tek istekte
   const examples = new Map();
   let moved = 0, unlinked = 0, linked = 0;
-  for (const r of rows) {
+  const results = resolveExtraits(rows.map((r) => matchSlug(index, slugOfUrl(r.product_url))));
+  for (const [i, r] of rows.entries()) {
     if (r.match_method === "manual" || r.match_method === "gtin") continue;
-    const m = matchSlug(index, slugOfUrl(r.product_url));
+    const m = results[i];
     if (m.perfume_id === r.perfume_id) continue;
     if (!m.perfume_id) unlinked++; else if (!r.perfume_id) linked++; else moved++;
     const k = JSON.stringify([m.perfume_id, m.match_method, m.match_score]);
