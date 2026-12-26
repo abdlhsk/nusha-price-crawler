@@ -11,6 +11,7 @@ import { dropPriceOutliers, matchBigStoreUrl } from "./big-match.mjs";
 
 /** store_offers'ta ayrı bir alan yok: sepet fiyatı ürün adının sonundaki bu işaretle taşınır (site: src/lib/offers.ts BASKET_MARK). */
 export const BASKET_MARK = " · sepette";
+const GONE_AFTER_HOURS = 30; // gece taraması 24 saatte bir: iki tur üst üste görülmeyen ürün
 const args = process.argv.slice(2);
 const opt = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : null; };
 const store = BIG_STORES.find((s) => s.key === args[0]);
@@ -81,8 +82,10 @@ if (WRITE) { // tur yarıda kalsa bile okunanlar yazılır
   }));
   for (let i = 0; i < rows.length; i += 200) await db("POST", "store_offers?on_conflict=store_id,external_id", rows.slice(i, i + 200), "resolution=merge-duplicates,return=minimal");
   matched = rows.length;
-  // Tam turda listede artık görünmeyen ürün satışta değildir.
-  if (complete) await db("PATCH", `store_offers?store_id=eq.${storeId}&last_seen_at=lt.${encodeURIComponent(startedAt)}`, { in_stock: false }, "return=minimal");
+  // Tam turda listede görünmeyen ürün, önceki gece de görülmediyse satışta değildir. Tek tur yetmez: tarama sürerken liste kayınca
+  // birkaç ürün sayfa arasında kalıyor (26.12.2026: Beymen'de 5.039 üründen 4'ü).
+  const gone = new Date(Date.parse(startedAt) - GONE_AFTER_HOURS * 36e5).toISOString();
+  if (complete) await db("PATCH", `store_offers?store_id=eq.${storeId}&last_seen_at=lt.${encodeURIComponent(gone)}`, { in_stock: false }, "return=minimal");
   if (runId) await db("PATCH", `store_feed_runs?id=eq.${runId}`, { finished_at: new Date().toISOString(), urls_seen: pages, rows_ok: all.size, rows_matched: matched, error: errors.length ? errors.join(" | ").slice(0, 1000) : null }, "return=minimal");
 }
 if (DUMP) writeFileSync(DUMP, JSON.stringify([...all.values()].map((x) => [x.product_url, x.title_raw, x.size_ml, x.price, x.basket ? 1 : 0, x.in_stock ? 1 : 0])));

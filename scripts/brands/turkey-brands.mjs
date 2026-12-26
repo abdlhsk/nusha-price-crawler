@@ -3,13 +3,13 @@
 //  1) Taradığımız mağazaların teklifleri (source = teklif).
 //  2) Arama motoru (Brave Search API): Trendyol, Hepsiburada, Amazon ve Sephora robotları engellediği için o sitelere hiç
 //     istek atılmaz; arama sonuçlarında o mağazanın bu markaya ait parfüm sayfası var mı diye bakılır.
-//     BRAVE_API_KEY yoksa bu adım atlanır. Haftada en çok SEARCHES arama: ayda 1.000'i (ücretsiz kredi) aşmaz.
+//     BRAVE_API_KEY yoksa bu adım atlanır. Haftada en çok SEARCHES arama; Zara işinin 30 aramasıyla birlikte ayda 1.000'i (ücretsiz kredi) aşmaz.
 // Kullanım: node scripts/brands/turkey-brands.mjs            # yalnızca sayar, arama yapmaz
 //           node scripts/brands/turkey-brands.mjs --write-db # arar ve tabloya yazar
 import { readFileSync } from "node:fs";
 import { normalizeTr } from "../prices/lib.mjs";
 
-const WINDOW_DAYS = 90, PAGE = 1000, MIN_BRANDS = 50, SEARCHES = 200, DELAY_MS = 1100;
+const WINDOW_DAYS = 90, PAGE = 1000, MIN_BRANDS = 50, SEARCHES = 170, DELAY_MS = 1100;
 export const SITES = { trendyol: "trendyol.com", hepsiburada: "hepsiburada.com", amazon: "amazon.com.tr", sephora: "sephora.com.tr" };
 
 /** Teklif satırlarından marka → en son görülme zamanı. Kodlu markalar ve eşleşmemiş teklifler sayılmaz. */

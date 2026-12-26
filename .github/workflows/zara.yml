@@ -1,0 +1,33 @@
+# Zara parfümlerinin ürün bağlantısı ve yaklaşık fiyatı: haftada bir, pazar 05:00 UTC (08:00 Türkiye), marka taramasından sonra.
+# zara.com'a istek atmaz (robotları engelliyor); yalnızca arama motoru sonuçlarını okur. Loglara yalnızca sayılar yazılır.
+name: zara
+on:
+  schedule:
+    - cron: "0 5 * * 0"
+  workflow_dispatch:
+    inputs:
+      write:
+        description: "Veritabanına yaz (kapalıysa yalnızca sayar)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: zara
+  cancel-in-progress: false
+jobs:
+  zara:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/zara/zara.mjs ${{ (github.event_name == 'schedule' || inputs.write) && '--write-db' || '' }}
