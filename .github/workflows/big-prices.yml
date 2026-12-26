@@ -12,13 +12,14 @@ on:
         required: false
 permissions:
   contents: read
-concurrency:
-  group: big-prices
-  cancel-in-progress: false
 jobs:
   crawl:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # Sıra mağaza bazında: aynı siteyi iki iş birden okumaz, farklı mağazalar birbirini beklemez.
+    concurrency:
+      group: big-prices-${{ matrix.store }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
