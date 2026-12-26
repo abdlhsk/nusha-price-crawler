@@ -1,4 +1,4 @@
-# Büyük mağazalar (Beymen, Boyner): her gece 00:30 UTC (03:30 Türkiye), dekantçı işinden (prices.yml) bağımsız.
+# Büyük mağazalar (Beymen, Boyner, Cosmoland): her gece 00:30 UTC (03:30 Türkiye), dekantçı işinden (prices.yml) bağımsız.
 # Yalnızca parfüm kategorisinin liste sayfaları okunur; mağaza başına ~20–30 dk sürer ve her gece tam tur atar.
 # Depo herkese açık: loglara yalnızca sayılar yazılır, ürün ya da fiyat listesi basılmaz.
 name: big-prices
@@ -6,6 +6,10 @@ on:
   schedule:
     - cron: "30 0 * * *"
   workflow_dispatch:
+    inputs:
+      store:
+        description: "Tek mağaza (beymen, boyner, cosmoland); boşsa hepsi"
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -18,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        store: [beymen, boyner]
+        store: ${{ fromJSON(inputs.store && format('["{0}"]', inputs.store) || '["beymen","boyner","cosmoland"]') }}
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

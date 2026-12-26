@@ -7,7 +7,7 @@ Nightly price and stock crawler for a few Turkish perfume shops. It runs in GitH
 - Each night it fetches one slice of the matched product pages (oldest first) and writes to the database every 25 pages.
 - The perfume list is read from the database at run time. The matched-URL list and crawl state live only in the Actions cache.
 
-## Department stores (Beymen, Boyner)
+## Department stores (Beymen, Boyner, Cosmoland)
 
 `big-prices.yml` runs separately every night at 00:30 UTC. `scripts/prices/big-crawl.mjs` reads only the perfume category's list pages (one request every 10 seconds, robots.txt first, stops on HTTP 401/403/429), so no product page is fetched. It keeps name, size, price, stock and link; no photos, descriptions or reviews. When a shop shows an unconditional "sepette" (in-basket) price, that price is stored and the title ends with ` · sepette`.
 
@@ -27,3 +27,7 @@ Without them the job stops before it touches the database.
 Actions → prices → Run workflow. `dry_run` is on by default: it only plans the slice and sends no requests to shops.
 
 No runtime dependencies; Node 20+.
+
+## Which shop carries which brand
+
+`brands.yml` runs weekly (Sunday 04:00 UTC). `scripts/brands/turkey-brands.mjs` never contacts Trendyol, Hepsiburada, Amazon or Sephora, which refuse bots. It records the brands seen in our own offers, then asks the Brave Search API whether a perfume page of the brand exists on each of those shops (at most 200 searches a week). Without the `BRAVE_API_KEY` secret the search step is skipped.

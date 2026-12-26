@@ -1,0 +1,28 @@
+# Hangi marka hangi mağazada satılıyor: haftada bir, pazar 04:00 UTC (07:00 Türkiye), gece fiyat işlerinden sonra.
+# Mağaza sitelerine istek atmaz: veritabanındaki tekliflere ve arama motoru sonuçlarına bakar (BRAVE_API_KEY yoksa yalnızca tekliflere).
+name: brands
+on:
+  schedule:
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: brands
+  cancel-in-progress: false
+jobs:
+  brands:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/brands/turkey-brands.mjs --write-db

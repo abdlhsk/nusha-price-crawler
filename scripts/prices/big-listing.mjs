@@ -54,3 +54,26 @@ export function parseBoynerListing(html, origin) {
   }
   return { rows: [...seen.values()], total };
 }
+
+const unescapeHtml = (t) => t.replace(/&#0*39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+
+/**
+ * Cosmoland: "devamını yükle" yanıtı {html, hasMore, total}. Üstü çizili eski fiyat yazılmaz. Tükenen ürünün fiyatı boştur:
+ * satır üretilmez, sayıya girer (count); daha önce yazılmışsa tam tur sonunda stokta yok olur. → {rows, total, count}
+ */
+export function parseCosmolandListing(text, origin) {
+  let data; try { data = JSON.parse(text); } catch { return { rows: [], total: 0, count: 0 }; }
+  const boxes = String(data.html ?? "").split(/data-barcode="/).slice(1), seen = new Map();
+  for (const b of boxes) {
+    const link = b.match(/item-product-name"[^>]*>\s*<a href="([^"]+)"[^>]*>([^<]+)</), url = link && new URL(link[1], origin).href;
+    const id = url?.match(/-(\d+)$/)?.[1];
+    const price = parsePrice(b.match(/item-product-price(?:Sale)?(?:\s[^"]*)?">\s*([\d.,]+)\s*TL/)?.[1]);
+    if (!id || !(price > 0) || seen.has(id)) continue;
+    const title = unescapeHtml(link[2]).trim();
+    seen.set(id, row({
+      product_url: url, external_id: id, title_raw: title, size_ml: sizeFromText(title), price, basket: false,
+      in_stock: /addcartHome/.test(b), gtin: b.match(/^(\d{8,14})"/)?.[1] ?? null,
+    }));
+  }
+  return { rows: [...seen.values()], total: Number(data.total) || 0, count: boxes.length };
+}

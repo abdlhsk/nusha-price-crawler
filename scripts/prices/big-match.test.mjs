@@ -23,7 +23,8 @@ const cases = {
 };
 for (const [url, id] of Object.entries(cases)) test(url, () => assert.equal(matchBigStoreUrl(index, url).perfume_id, id));
 
-import { parseBeymenListing, parseBoynerListing } from "./big-listing.mjs";
+import { parseBeymenListing, parseBoynerListing, parseCosmolandListing } from "./big-listing.mjs";
+import { BIG_STORES } from "./big-stores.mjs";
 test("Beymen listesi: koşulsuz sepet indirimi fiyat olur ve işaretlenir, koşullusu yok sayılır", () => {
   const item = (id, extra) => JSON.stringify({ productId: id, displayName: "Oud Wood 50 ml \"Erkek\" {x} Parfüm", brandName: "Tom Ford", productUrl: `/tr/p_tom-ford-oud-wood_${id}`, actualPrice: 21100, productStatus: "in_stock", isOutOfStock: false, productPromotions: [], ...extra });
   const promo = (t) => ({ productPromotions: [{ campaignTitle: t, promotedPrice: 14770, showPrice: true }] });
@@ -56,4 +57,20 @@ test("aynı adlı vücut spreyi (ml'ye göre aşırı ucuz) atılır, küçük v
   const r = (size_ml, price) => ({ perfume_id: 1, size_ml, price });
   assert.deepEqual(dropPriceOutliers([r(50, 13715), r(30, 9800), r(150, 3932.5)]).map((x) => x.size_ml), [50, 30]);
   assert.equal(dropPriceOutliers([r(10, 3433), r(50, 9761), r(100, 14609)]).length, 3);
+});
+test("Cosmoland listesi: indirimli fiyat okunur, fiyatsız (tükenen) ürün yalnızca sayılır", () => {
+  const box = (slug, title, price) => `<div class="productBox d-flex" data-barcode="3348901250146" data-storecode=""><p class="item-product-name"><a href="https://www.cosmoland.com.tr/${slug}" alt="x" style="" >${title}</a></p><div class="item-product-price">${price}</div><a class="addSptBt ${price ? "addcartHome" : ""}">x</a></div>`;
+  const sale = '<span class="item-product-priceOld">4.853,90 TL</span><span class="item-product-priceSale disc-price salePrice">4.368,51 TL</span>';
+  const html = box("dior-sauvage-edt-100-ml-erkek-parfumu-111", "Dior Sauvage EDT 100 ml Erkek Parfümü", sale) + box("creed-aventus-edp-50-ml-erkek-parfumu-222", "Creed Aventus EDP 50 ml", "");
+  const { rows, total, count } = parseCosmolandListing(JSON.stringify({ html, hasMore: true, total: 1842 }), "https://www.cosmoland.com.tr");
+  assert.deepEqual([total, count], [1842, 2]);
+  assert.deepEqual(rows.map((r) => [r.external_id, r.price, r.size_ml, r.in_stock, r.gtin]), [["111", 4368.51, 100, true, "3348901250146"]]);
+  assert.deepEqual(parseCosmolandListing("<html>", "https://x").rows, []);
+});
+test("Cosmoland adresi: sondaki ürün numarası eşleşmeyi bozmaz", () => {
+  const { matchUrl } = BIG_STORES.find((s) => s.key === "cosmoland");
+  const go = (slug) => matchBigStoreUrl(index, matchUrl(`https://www.cosmoland.com.tr/${slug}`), { inPerfumeCategory: true }).perfume_id;
+  assert.equal(go("dior-sauvage-edt-100-ml-erkek-parfumu-111"), 1);
+  assert.equal(go("versace-crystal-noir-edp-90-ml-kadin-parfumu-2457"), 8);
+  assert.equal(go("dior-sauvage-deodorant-150-ml-333"), null);
 });

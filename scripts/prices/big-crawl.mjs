@@ -44,31 +44,39 @@ if (WRITE) {
 
 const fetcher = new Fetcher();
 const errors = [], all = new Map();
-let pages = 0, total = 0, ok = 0, matched = 0, stopped = false, lastPage = MAX;
+let pages = 0, total = 0, ok = 0, matched = 0, stopped = false;
 const rob = await fetcher.get(`${store.origin}/robots.txt`, store.minDelaySec * 1000);
 if (rob.status !== 200) { errors.push(`robots.txt HTTP ${rob.status}`); stopped = true; }
 const robots = parseRobots(rob.status === 200 ? rob.text : "");
 const delay = Math.max(robots.crawlDelaySec ?? 0, store.minDelaySec) * 1000;
-const pageUrl = (n) => (n === 1 ? store.listing : `${store.listing}?sayfa=${n}`);
-if (!stopped && (!robots.allowed(pageUrl(1)) || !robots.allowed(pageUrl(2)))) { errors.push("liste sayfası robots.txt'te kapalı"); stopped = true; }
+const listings = store.listings ?? [store.listing];
+const pageUrl = store.pageUrl ?? ((listing, n) => (n === 1 ? listing : `${listing}?sayfa=${n}`));
+if (!stopped && listings.some((l) => !robots.allowed(pageUrl(l, 1)) || !robots.allowed(pageUrl(l, 2)))) { errors.push("liste sayfası robots.txt'te kapalı"); stopped = true; }
 
-for (let n = 1; !stopped && n <= Math.min(lastPage, MAX); n++) {
-  const r = await fetcher.get(pageUrl(n), delay);
-  pages++;
-  if ([401, 403, 429].includes(r.status)) { errors.push(`sayfa ${n}: HTTP ${r.status}, mağaza durduruldu`); stopped = true; break; }
-  if (r.status !== 200) { errors.push(`sayfa ${n}: HTTP ${r.status}`); if (errors.length >= 5) stopped = true; continue; }
-  const list = store.parse(r.text, store.origin);
-  if (n === 1) { total = list.total; lastPage = list.rows.length ? Math.ceil(total / list.rows.length) + 1 : 1; log(`${store.name}: ${total} ürün, sayfada ${list.rows.length}, ~${lastPage} sayfa, bekleme ${delay / 1000} sn`); }
-  if (!list.rows.length) { if (n < lastPage) errors.push(`sayfa ${n}: ürün okunamadı`); if (errors.length >= 5) stopped = true; continue; }
-  ok++;
-  for (const x of list.rows) if (!all.has(x.external_id)) all.set(x.external_id, x);
+let complete = true;
+for (const listing of listings) {
+  let lastPage = MAX, listTotal = 0;
+  const seen = new Set(); let soldOut = 0;
+  for (let n = 1; !stopped && n <= Math.min(lastPage, MAX); n++) {
+    const r = await fetcher.get(pageUrl(listing, n), delay);
+    pages++;
+    if ([401, 403, 429].includes(r.status)) { errors.push(`sayfa ${n}: HTTP ${r.status}, mağaza durduruldu`); stopped = true; break; }
+    if (r.status !== 200) { errors.push(`sayfa ${n}: HTTP ${r.status}`); if (errors.length >= 5) stopped = true; continue; }
+    const list = store.parse(r.text, store.origin), count = list.count ?? list.rows.length;
+    if (n === 1) { listTotal = list.total; total += list.total; lastPage = count ? Math.ceil(list.total / count) + 1 : 1; log(`${store.name}${listings.length > 1 ? ` ${new URL(listing).pathname}` : ""}: ${list.total} ürün, sayfada ${count}, ~${lastPage} sayfa, bekleme ${delay / 1000} sn`); }
+    if (!count) { if (n === 1 || n < lastPage) errors.push(`sayfa ${n}: ürün okunamadı`); if (errors.length >= 5) stopped = true; continue; }
+    ok++;
+    soldOut += count - list.rows.length;
+    for (const x of list.rows) { seen.add(x.external_id); if (!all.has(x.external_id)) all.set(x.external_id, x); }
+  }
+  // Tam tur: her listenin bütün sayfaları okundu ve ürünlerin en az %95'i görüldü.
+  if (stopped || MAX < lastPage || !listTotal || seen.size + soldOut < listTotal * 0.95) complete = false;
 }
-const complete = !stopped && MAX >= lastPage && all.size >= total * 0.95;
 if (WRITE) { // tur yarıda kalsa bile okunanlar yazılır
   const now = new Date().toISOString();
   const rows = dropPriceOutliers([...all.values()].flatMap(({ basket, source, ...x }) => {
-    const { reason, ...m } = matchBigStoreUrl(index, x.product_url, { inPerfumeCategory: true, title: x.title_raw });
-    return m.perfume_id ? [{ store_id: storeId, country_code: store.country, ...x, title_raw: x.title_raw + (basket ? BASKET_MARK : ""), last_seen_at: now, price_updated_at: now, ...m }] : [];
+    const { reason, ...m } = matchBigStoreUrl(index, store.matchUrl?.(x.product_url) ?? x.product_url, { inPerfumeCategory: true, title: x.title_raw });
+    return m.perfume_id && !(store.exactOnly && m.match_method !== "exact") ? [{ store_id: storeId, country_code: store.country, ...x, title_raw: x.title_raw + (basket ? BASKET_MARK : ""), last_seen_at: now, price_updated_at: now, ...m }] : [];
   }));
   for (let i = 0; i < rows.length; i += 200) await db("POST", "store_offers?on_conflict=store_id,external_id", rows.slice(i, i + 200), "resolution=merge-duplicates,return=minimal");
   matched = rows.length;
