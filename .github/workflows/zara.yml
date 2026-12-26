@@ -1,5 +1,5 @@
-# Zara parfümlerinin ürün bağlantısı ve yaklaşık fiyatı: haftada bir, pazar 05:00 UTC (08:00 Türkiye), marka taramasından sonra.
-# zara.com'a istek atmaz (robotları engelliyor); yalnızca arama motoru sonuçlarını okur. Loglara yalnızca sayılar yazılır.
+# Zara ve Massimo Dutti parfümlerinin ürün bağlantısı ve yaklaşık fiyatı: haftada bir, pazar 05:00 UTC (08:00 Türkiye), marka taramasından sonra.
+# İki siteye de istek atmaz (robotları engelliyorlar); yalnızca arama motoru sonuçlarını okur. Loglara yalnızca sayılar yazılır.
 name: zara
 on:
   schedule:
