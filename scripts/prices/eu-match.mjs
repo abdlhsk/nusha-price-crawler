@@ -4,7 +4,7 @@ import { MIN_SIMILARITY } from "./lib.mjs";
 
 /** Sitenin sildiği aksanlı harfler ("extr-me" = extrême) ve bozuk yazımlar. */
 const REPAIR = [[/(^|-)extr-me(?=-|$)/g, "$1extreme"], [/(^|-)loc-o(?=-|$)/g, "$1locion"], [/(^|-)lanc-me(?=-|$)/g, "$1lancome"], [/(^|-)herm-s(?=-|$)/g, "$1hermes"], [/(^|-)chlo(?=-)/g, "$1chloe"], [/(^|-)est-e(?=-lauder)/g, "$1estee"], [/(^|-)priv-e?(?=-|$)/g, "$1prive"], [/(^|-)n-c-(\d+)/g, "$1n-$2"], [/(^|-)devoc-o(?=-|$)/g, "$1devotion"],
-  [/^(montale)-paris-/, "$1-"], [/^(afnan)-perfumes-/, "$1-"], [/^((?:paco-)?rabanne)-one-million/, "$1-1-million"]];
+  [/^dolceandgabbana-/, "dolce-gabbana-"], [/^(montale)-paris-/, "$1-"], [/^(afnan)-perfumes-/, "$1-"], [/^((?:paco-)?rabanne)-one-million/, "$1-1-million"]];
 /** Parfüm olmayan ya da şişe sayılmayan ürünler (iki dilde). */
 const NOT_PERFUME = /(^|-)(desodorantes?|desodorizantes?|deodorant|deo|antitranspirante|after-?shave|bals?amo|locion|locao|lotion|gel|ducha|duche|shower|crema|creme|cream|corporal|corpo|cuerpo|leche|leite|estuches?|estojos?|coffrets?|cofres?|conjuntos?|set|sets|pack|packs|neceser|kit|duo|hair|cabello|cabelo|capilar|mist|bruma|jabon|jabones|sabonetes?|soap|vela|velas|candle|mikado|difusor|ambientador|limpiador|limpador|serum|sero|recargas?|refil|refill|champu|condicionador|acondicionador|mascara|mascarilla|ampola|ampolla|champo|shampoo|labial|lip|batom|maquillaje|maquilhagem|esmalte|unas|unhas|tester|probador|muestra|amostra|miniaturas?|mini|talco|polvo|po|aceite|oil|oleo|afeitado|barbear|barba|facial|rostro|rosto|manos|maos|calendario|regalo|presente|roll-on|stick|coche|carro|textil|roupa|ropa|body)(-|$)/;
 const PERFUME = /(^|-)(edp|edt|edc|eau-de-(?:parfum|toilette|cologne)|eau-(?:fraiche|intense|legere)|perfumes?|parfum|extrait|extracto|cologne|colonia|agua-de-(?:perfume|colonia|toilette)|elixir)(-|$)/;
@@ -29,9 +29,13 @@ export function euSlug(raw) {
 
 /** @returns {{perfume_id:number|null, match_method:string|null, match_score:number|null, reason?:string}} */
 export function matchEuUrl(index, store, url) {
-  const slug = euSlug(store.slug(new URL(url)));
+  let slug = euSlug(store.slug(new URL(url)));
   if (!slug) return { perfume_id: null, match_method: null, match_score: null, reason: "parfüm değil" };
-  const m = matchBigStoreUrl(index, `https://x/${slug}`, { inPerfumeCategory: true });
+  const match = (s) => matchBigStoreUrl(index, `https://x/${s}`, { inPerfumeCategory: true });
+  let m = match(slug);
+  // Perfumes & Companhia cinsiyeti ada yapıştırıyor: "eternityh" = Eternity erkek, "euphorias" = Euphoria kadın.
+  const glued = store.gluedSex && slug.replace(/([a-z0-9]{2,})([hs])(?=-(?:eau-de-|ed[pt]))/, (_, w, x) => `${w}-${x === "h" ? "erkek" : "kadin"}`);
+  if (glued && glued !== slug && m.match_method !== "exact" && !(m.match_score >= 0.95)) { slug = glued; m = match(slug); }
   const no = (reason) => ({ slug, perfume_id: null, match_method: null, match_score: null, reason });
   if (!m.perfume_id) return { slug, ...m };
   // Fazla sözcükle tutan ad kabul edilmez: "The Icon Woman", erkek parfümü "The Icon" değildir.

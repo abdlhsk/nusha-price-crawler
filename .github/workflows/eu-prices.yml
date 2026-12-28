@@ -1,0 +1,46 @@
+# Avrupa mağazaları (Primor İspanya ve Portekiz, Perfumes & Companhia): her gece 01:30 UTC (04:30 Türkiye), diğer işlerden bağımsız.
+# Site haritası haftada bir, eşleşen ürün sayfalarının dörtte biri her gece okunur (mağaza başına en çok 3 saat, 10 saniyede bir istek).
+# Sıra durumu yalnızca actions/cache'te tutulur. Depo herkese açık: loglara yalnızca sayılar yazılır.
+name: eu-prices
+on:
+  schedule:
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+    inputs:
+      store:
+        description: "Tek mağaza (primor-es, primor-pt, pc-pt); boşsa hepsi"
+        required: false
+permissions:
+  contents: read
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    concurrency: # aynı mağazayı iki iş birden okumaz
+      group: eu-prices-${{ matrix.store }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        store: ${{ fromJSON(inputs.store && format('["{0}"]', inputs.store) || '["primor-es","primor-pt","pc-pt"]') }}
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/cache/restore@v4
+        with:
+          path: scripts/prices/state
+          key: eu-prices-v1-${{ matrix.store }}-${{ github.run_id }}
+          restore-keys: eu-prices-v1-${{ matrix.store }}-
+      - run: node scripts/prices/eu-crawl.mjs ${{ matrix.store }} --write-db
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: scripts/prices/state
+          key: eu-prices-v1-${{ matrix.store }}-${{ github.run_id }}

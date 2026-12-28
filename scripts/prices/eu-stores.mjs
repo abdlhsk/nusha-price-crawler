@@ -13,6 +13,6 @@ export const EU_STORES = [
   { key: "primor-pt", name: "Primor", country: "PT", origin: "https://pt.primor.eu", sitemaps: ["https://pt.primor.eu/media/sitemap_pt_product_product.xml"], isProduct: (u) => /^\/pt_pt\/[^/]+-\d+\.html$/.test(u.pathname), slug: primorSlug, parse: parsePrimor, minDelaySec: 10 },
   {
     key: "pc-pt", name: "Perfumes & Companhia", country: "PT", origin: "https://www.perfumesecompanhia.pt", sitemaps: ["https://www.perfumesecompanhia.pt/sitemap_index.xml"], sitemapFilter: (u) => /-product\.xml$/.test(u),
-    isProduct: (u) => /^\/pt\/[^/]+\/\d+M\.html$/.test(u.pathname), slug: pcSlug, parse: parsePerfumesCompanhia, minDelaySec: 10,
+    isProduct: (u) => /^\/pt\/[^/]+\/\d+M\.html$/.test(u.pathname), slug: pcSlug, gluedSex: true, parse: parsePerfumesCompanhia, minDelaySec: 10,
   },
 ];

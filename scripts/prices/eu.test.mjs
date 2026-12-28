@@ -8,7 +8,7 @@ import { EU_STORES } from "./eu-stores.mjs";
 const P = [
   [1, "carolina herrera good girl", "Carolina Herrera", "Kadın"], [2, "carolina herrera very good girl", "Carolina Herrera", "Kadın"], [3, "dior eau sauvage extreme", "Dior", "Erkek"], [4, "dior sauvage", "Dior", "Erkek"],
   [5, "lattafa perfumes khamrah", "Lattafa Perfumes", "Unisex"], [6, "lattafa perfumes khamrah qahwa", "Lattafa Perfumes", "Unisex"], [7, "antonio banderas the icon", "Antonio Banderas", "Erkek"],
-  [8, "hugo boss boss the scent for her", "Hugo Boss", "Kadın"], [9, "rabanne 1 million", "Rabanne", "Erkek"], [10, "dior eau sauvage", "Dior", "Erkek"], [11, "loewe 7", "Loewe", "Erkek"],
+  [8, "hugo boss boss the scent for her", "Hugo Boss", "Kadın"], [9, "rabanne 1 million", "Rabanne", "Erkek"], [10, "dior eau sauvage", "Dior", "Erkek"], [11, "loewe 7", "Loewe", "Erkek"], [12, "calvin klein eternity", "Calvin Klein", "Kadın"], [13, "calvin klein eternity for men", "Calvin Klein", "Erkek"], [14, "calvin klein euphoria", "Calvin Klein", "Kadın"], [15, "hermes terre d hermes", "Hermes", "Erkek"],
 ].map(([id, search_text, name, gender]) => ({ id, search_text, gender, brands: { name } }));
 const index = buildSlugIndex(P);
 const [es, pt, pc] = EU_STORES;
@@ -21,6 +21,8 @@ const cases = [
   [pt, "https://pt.primor.eu/pt_pt/rabanne-one-million-eau-de-toilette-para-homem-1.html", 9],
   [pc, "https://www.perfumesecompanhia.pt/pt/dior-eau-sauvage-eau-de-toilette/5947M.html", 10],
   [pc, "https://www.perfumesecompanhia.pt/pt/dior-eau-sauvage-extreme-eau-de-toilette/5963M.html", 3],
+  [pc, "https://www.perfumesecompanhia.pt/pt/calvin-klein-eternityh-eau-de-parfum/1M.html", 13], [pc, "https://www.perfumesecompanhia.pt/pt/calvin-klein-euphorias-eau-de-parfum/2M.html", 14],
+  [pc, "https://www.perfumesecompanhia.pt/pt/hermes-terre-dhermes-eau-de-toilette/3M.html", 15],
   // parfüm olmayan ya da başka ürün
   [es, "https://www.primor.eu/es_es/carolina-herrera-good-girl-hair-mist-9126.html", null], [es, "https://www.primor.eu/es_es/carolina-herrera-good-girl-edp-recarga-89601.html", null],
   [es, "https://www.primor.eu/es_es/carolina-herrera-good-girl-estuche-112678.html", null], [pt, "https://pt.primor.eu/pt_pt/dior-dior-sauvage-spray-desodorizante-para-homem-24851.html", null],
