@@ -1,10 +1,12 @@
 // İspanyolca ve Portekizce ürün adresini, büyük mağaza eşleştirmesinin (big-match.mjs) bildiği biçime çevirir. Eşleştirme kuralları orada kalır.
 import { matchBigStoreUrl } from "./big-match.mjs";
+import { MIN_SIMILARITY } from "./lib.mjs";
 
 /** Sitenin sildiği aksanlı harfler ("extr-me" = extrême) ve bozuk yazımlar. */
-const REPAIR = [[/(^|-)extr-me(?=-|$)/g, "$1extreme"], [/(^|-)loc-o(?=-|$)/g, "$1locion"], [/(^|-)lanc-me(?=-|$)/g, "$1lancome"], [/(^|-)herm-s(?=-|$)/g, "$1hermes"], [/(^|-)chlo(?=-)/g, "$1chloe"], [/(^|-)est-e(?=-lauder)/g, "$1estee"], [/(^|-)priv-e?(?=-|$)/g, "$1prive"], [/(^|-)n-c-(\d+)/g, "$1n-$2"]];
+const REPAIR = [[/(^|-)extr-me(?=-|$)/g, "$1extreme"], [/(^|-)loc-o(?=-|$)/g, "$1locion"], [/(^|-)lanc-me(?=-|$)/g, "$1lancome"], [/(^|-)herm-s(?=-|$)/g, "$1hermes"], [/(^|-)chlo(?=-)/g, "$1chloe"], [/(^|-)est-e(?=-lauder)/g, "$1estee"], [/(^|-)priv-e?(?=-|$)/g, "$1prive"], [/(^|-)n-c-(\d+)/g, "$1n-$2"], [/(^|-)devoc-o(?=-|$)/g, "$1devotion"],
+  [/^(montale)-paris-/, "$1-"], [/^(afnan)-perfumes-/, "$1-"], [/^((?:paco-)?rabanne)-one-million/, "$1-1-million"]];
 /** Parfüm olmayan ya da şişe sayılmayan ürünler (iki dilde). */
-const NOT_PERFUME = /(^|-)(desodorantes?|desodorizantes?|deodorant|deo|antitranspirante|after-?shave|bals?amo|locion|locao|lotion|gel|ducha|duche|shower|crema|creme|cream|corporal|corpo|cuerpo|leche|leite|estuches?|coffrets?|cofres?|conjuntos?|set|sets|pack|packs|neceser|kit|duo|hair|cabello|cabelo|capilar|mist|bruma|jabon|jabones|sabonetes?|soap|vela|velas|candle|mikado|difusor|ambientador|limpiador|limpador|serum|sero|recargas?|refil|refill|champu|champo|shampoo|labial|lip|batom|maquillaje|maquilhagem|esmalte|unas|unhas|tester|probador|muestra|amostra|miniaturas?|mini|talco|polvo|po|aceite|oil|oleo|afeitado|barbear|barba|facial|rostro|rosto|manos|maos|calendario|regalo|presente|roll-on|stick|coche|carro|textil|roupa|ropa|body)(-|$)/;
+const NOT_PERFUME = /(^|-)(desodorantes?|desodorizantes?|deodorant|deo|antitranspirante|after-?shave|bals?amo|locion|locao|lotion|gel|ducha|duche|shower|crema|creme|cream|corporal|corpo|cuerpo|leche|leite|estuches?|estojos?|coffrets?|cofres?|conjuntos?|set|sets|pack|packs|neceser|kit|duo|hair|cabello|cabelo|capilar|mist|bruma|jabon|jabones|sabonetes?|soap|vela|velas|candle|mikado|difusor|ambientador|limpiador|limpador|serum|sero|recargas?|refil|refill|champu|condicionador|acondicionador|mascara|mascarilla|ampola|ampolla|champo|shampoo|labial|lip|batom|maquillaje|maquilhagem|esmalte|unas|unhas|tester|probador|muestra|amostra|miniaturas?|mini|talco|polvo|po|aceite|oil|oleo|afeitado|barbear|barba|facial|rostro|rosto|manos|maos|calendario|regalo|presente|roll-on|stick|coche|carro|textil|roupa|ropa|body)(-|$)/;
 const PERFUME = /(^|-)(edp|edt|edc|eau-de-(?:parfum|toilette|cologne)|eau-(?:fraiche|intense|legere)|perfumes?|parfum|extrait|extracto|cologne|colonia|agua-de-(?:perfume|colonia|toilette)|elixir)(-|$)/;
 
 /** "…-perfume-de-mujer" → "…-kadin"; "agua de colonia" → "edc". Parfüm değilse null. */
@@ -13,11 +15,11 @@ export function euSlug(raw) {
   for (const [from, to] of REPAIR) s = s.replace(from, to);
   if (NOT_PERFUME.test(s) || !PERFUME.test(s)) return null;
   s = s.replace(/(^|-)(edicion|edicao|edition|ed)-(limitada|limitee|limited|coleccionista|coleccionador|colecionador|especial)(?=-|$)/g, "$1limited-edition")
-    .replace(/(^|-)agua-de-colonia(?=-|$)|(^|-)colonia(?=-|$)/g, "$1$2edc").replace(/(^|-)agua-de-(perfume|parfum)(?=-|$)/g, "$1edp").replace(/(^|-)agua-de-toilette(?=-|$)/g, "$1edt")
+    .replace(/(^|-)(?:agua|eau)-de-colonia(?=-|$)|(^|-)colonia(?=-|$)/g, "$1$2edc").replace(/(^|-)agua-de-(perfume|parfum)(?=-|$)/g, "$1edp").replace(/(^|-)agua-de-toilette(?=-|$)/g, "$1edt")
     .replace(/(^|-)(?:perfumes?-)?(?:para-|de-|para-o-|para-a-)?(?:mujer|mulher|ella|ela|senora|senhora|feminino|femenino)(?=-|$)/g, "$1kadin")
     .replace(/(^|-)(?:perfumes?-)?(?:para-|de-|para-o-|para-a-)?(?:hombre|homem|ellos|eles|caballero|cavalheiro|masculino)(?=-|$)/g, "$1erkek")
     .replace(/(^|-)(?:perfumes?-)?(?:unisexo?|unissexo?)(?=-|$)/g, "$1")
-    .replace(/(^|-)(?:vaporizador|vaporizer|vaporisateur|recargable|recarregavel|rechargeable|refillable|spray|natural)(?=-|$)/g, "$1")
+    .replace(/(^|-)(?:vaporizador|vaporizer|vaporisateur|recargable|recargavel|recarregavel|rechargeable|refillable|spray|natural)(?=-|$)/g, "$1")
     .replace(/(^|-)intenso(?=-|$)/g, "$1intense").replace(/(^|-)(\d+)-?(?:ml|vap|v)(?=-|$)/g, "$1").replace(/-{2,}/g, "-").replace(/^-|-$/g, "");
   // Marka iki kez yazılmışsa biri atılır ("dior-dior-sauvage").
   s = s.replace(/^([a-z0-9]{3,}(?:-[a-z0-9]+)?)-\1(?=-)/, "$1");
@@ -29,5 +31,12 @@ export function euSlug(raw) {
 export function matchEuUrl(index, store, url) {
   const slug = euSlug(store.slug(new URL(url)));
   if (!slug) return { perfume_id: null, match_method: null, match_score: null, reason: "parfüm değil" };
-  return { slug, ...matchBigStoreUrl(index, `https://x/${slug}`, { inPerfumeCategory: true }) };
+  const m = matchBigStoreUrl(index, `https://x/${slug}`, { inPerfumeCategory: true });
+  const no = (reason) => ({ slug, perfume_id: null, match_method: null, match_score: null, reason });
+  if (!m.perfume_id) return { slug, ...m };
+  // Fazla sözcükle tutan ad kabul edilmez: "The Icon Woman", erkek parfümü "The Icon" değildir.
+  if (m.match_method !== "exact" && !(m.near && m.match_score >= MIN_SIMILARITY)) return no("ad uyumu düşük");
+  // "The Scent Le Parfum" ayrı üründür; bizde adı "parfum" taşımayan sürüme bağlanmaz.
+  if (/(^|-)le-parfum(-|$)/.test(slug) && !/(^|\s)parfum(\s|$)/.test((index.all ?? index).find((p) => p.id === m.perfume_id).text)) return no("Parfum sürümü listede yok");
+  return { slug, ...m };
 }

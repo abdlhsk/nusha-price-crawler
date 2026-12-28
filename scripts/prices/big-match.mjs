@@ -39,7 +39,8 @@ export function matchBigStoreUrl(index, url, { inPerfumeCategory = false, title 
   const clean = cleanSlug(slug), sex = /(^|-)(erkek|bay|men-s)(-|$)/.test(slug) ? "Erkek" : /(^|-)(kadin|bayan|women-s)(-|$)/.test(slug) ? "Kadın" : null;
   let m = matchSlug(index, clean, sex);
   if (!m.perfume_id) return m;
-  const { text } = index.find((p) => p.id === m.perfume_id);
+  // Yakın eşleşme, ana dizine girmeyen kısa adlı parfümü de bulabilir; o yüzden tam listeye bakılır.
+  const { text } = (index.all ?? index).find((p) => p.id === m.perfume_id);
   if (isParfumVersion(title) && !/(^|\s)(?<!\bde )parfum(\s|$)/.test(text)) return no("Parfum sürümü listede yok");
   if (m.near) return m; // fazla sözcük denetimi yakın eşleşmenin içinde yapıldı
   const known = new Set(text.split(" "));

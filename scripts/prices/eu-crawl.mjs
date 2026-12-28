@@ -71,6 +71,7 @@ if (!stopped && Date.now() - state.listAt > LIST_MAX_AGE_DAYS * 864e5) {
   if (!stopped && complete && urls.size) { state.urls = [...urls]; state.listAt = Date.now(); }
 }
 const index = stopped ? [] : await loadIndex();
+const textOf = (id) => (index.all ?? index).find((p) => p.id === id).text;
 const matches = stopped ? [] : resolveExtraits(state.urls.map((url) => ({ url, ...matchEuUrl(index, store, url) })));
 const wanted = matches.filter((m) => m.perfume_id);
 log(`${store.name} ${store.country}: haritada ${state.urls.length} ürün, parfüm ${matches.filter((m) => m.slug).length}, eşleşen ${wanted.length} adres (${new Set(wanted.map((m) => m.perfume_id)).size} parfüm), bekleme ${delay / 1000} sn`);
@@ -103,7 +104,7 @@ for (const m of stopped ? [] : slice) {
   okRows += rows.length; sold += rows.filter((x) => !x.in_stock).length; sized += rows.filter((x) => x.size_ml).length;
   const now = new Date().toISOString();
   batch.push(...rows.map((x) => ({ store_id: storeId, country_code: store.country, ...x, last_seen_at: now, price_updated_at: now, perfume_id: m.perfume_id, match_method: m.match_method, match_score: m.match_score })));
-  if (DRY && opt("samples")) sample.push(...rows.map((x) => `${x.title_raw} | ${x.size_ml} ml | ${x.price} ${x.currency} | ${x.in_stock ? "var" : "yok"} → ${index.find((p) => p.id === m.perfume_id).text}`));
+  if (DRY && opt("samples")) sample.push(...rows.map((x) => `${x.title_raw} | ${x.size_ml} ml | ${x.price} ${x.currency} | ${x.in_stock ? "var" : "yok"} → ${textOf(m.perfume_id)}`));
   if (batch.length >= FLUSH_EVERY) { await flush(); save(); }
 }
 await flush();
@@ -114,9 +115,9 @@ log(`${store.name} ${store.country}: okunan sayfa ${pages}/${slice.length}, fiya
 if (sample.length) log("Örnek:\n  " + sample.slice(0, Number(opt("samples"))).join("\n  "));
 if (DRY && opt("near")) { // eşleştirme denetimi: rastgele eşleşenler ve elenenler
   const pick = (a, n) => [...a].sort((x, y) => (x.url < y.url ? -1 : 1)).filter((_, i, all) => i % Math.max(1, Math.floor(all.length / n)) === 0).slice(0, n);
-  const n = Number(opt("near")), text = (id) => index.find((p) => p.id === id).text;
-  log("Yakın eşleşenler:\n  " + pick(wanted.filter((m) => m.match_method !== "exact"), n).map((m) => `${m.slug} → ${text(m.perfume_id)} (${m.match_score})`).join("\n  "));
-  log("Kesin eşleşenler:\n  " + pick(wanted.filter((m) => m.match_method === "exact"), n / 2).map((m) => `${m.slug} → ${text(m.perfume_id)}`).join("\n  "));
+  const n = Number(opt("near"));
+  log("Yakın eşleşenler:\n  " + pick(wanted.filter((m) => m.match_method !== "exact"), n).map((m) => `${m.slug} → ${textOf(m.perfume_id)} (${m.match_score})`).join("\n  "));
+  log("Kesin eşleşenler:\n  " + pick(wanted.filter((m) => m.match_method === "exact"), n / 2).map((m) => `${m.slug} → ${textOf(m.perfume_id)}`).join("\n  "));
   log("Elenen parfümler:\n  " + pick(matches.filter((m) => m.slug && !m.perfume_id), n).map((m) => `${m.slug}: ${m.reason}`).join("\n  "));
 }
 if (errors.length) log("Hatalar:\n  " + errors.join("\n  "));
