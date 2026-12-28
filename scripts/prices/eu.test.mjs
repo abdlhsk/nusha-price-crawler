@@ -1,17 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildSlugIndex } from "./lib.mjs";
-import { euSlug, matchEuUrl } from "./eu-match.mjs";
-import { parsePerfumesCompanhia, parsePrimor } from "./eu-parse.mjs";
+import { euSlug, matchEuName, matchEuUrl, titleAgrees } from "./eu-match.mjs";
+import { parseParfumdreams, parsePerfumesCompanhia, parsePrimor, parseShopifyList } from "./eu-parse.mjs";
 import { EU_STORES } from "./eu-stores.mjs";
 
 const P = [
   [1, "carolina herrera good girl", "Carolina Herrera", "Kadın"], [2, "carolina herrera very good girl", "Carolina Herrera", "Kadın"], [3, "dior eau sauvage extreme", "Dior", "Erkek"], [4, "dior sauvage", "Dior", "Erkek"],
   [5, "lattafa perfumes khamrah", "Lattafa Perfumes", "Unisex"], [6, "lattafa perfumes khamrah qahwa", "Lattafa Perfumes", "Unisex"], [7, "antonio banderas the icon", "Antonio Banderas", "Erkek"],
   [8, "hugo boss boss the scent for her", "Hugo Boss", "Kadın"], [9, "rabanne 1 million", "Rabanne", "Erkek"], [10, "dior eau sauvage", "Dior", "Erkek"], [11, "loewe 7", "Loewe", "Erkek"], [12, "calvin klein eternity", "Calvin Klein", "Kadın"], [13, "calvin klein eternity for men", "Calvin Klein", "Erkek"], [14, "calvin klein euphoria", "Calvin Klein", "Kadın"], [15, "hermes terre d hermes", "Hermes", "Erkek"],
+  [16, "guerlain mitsouko", "Guerlain", "Kadın"], [17, "chanel no 5 eau de parfum", "Chanel", "Kadın"], [18, "dior homme cologne 2013", "Dior", "Erkek"], [19, "dior homme cologne 2022", "Dior", "Erkek"], [20, "rabanne invictus victory absolu", "Rabanne", "Erkek"], [21, "narciso rodriguez all of me", "Narciso Rodriguez", "Kadın"],
+  [22, "creed aventus", "Creed", "Erkek"], [23, "creed aventus cologne", "Creed", "Erkek"], [24, "french avenue vulcan feu", "French Avenue", "Unisex"], [26, "giorgio armani si", "Giorgio Armani", "Kadın"], [27, "dior homme", "Dior", "Erkek"], [25, "giorgio armani armani code parfum", "Giorgio Armani", "Erkek"],
 ].map(([id, search_text, name, gender]) => ({ id, search_text, gender, brands: { name } }));
 const index = buildSlugIndex(P);
 const [es, pt, pc] = EU_STORES;
+const byKey = (k) => EU_STORES.find((s) => s.key === k);
 const cases = [
   [es, "https://www.primor.eu/es_es/carolina-herrera-good-girl-perfume-de-mujer-111731.html", 1],
   [es, "https://www.primor.eu/es_es/carolina-herrera-very-good-girl-edp-111927.html", 2],
@@ -24,6 +27,11 @@ const cases = [
   [pc, "https://www.perfumesecompanhia.pt/pt/calvin-klein-eternityh-eau-de-parfum/1M.html", 13], [pc, "https://www.perfumesecompanhia.pt/pt/calvin-klein-euphorias-eau-de-parfum/2M.html", 14],
   [pc, "https://www.perfumesecompanhia.pt/pt/hermes-terre-dhermes-eau-de-toilette/3M.html", 15],
   [es, "https://www.primor.eu/es_es/calvin-klein-eternity-eau-de-toilette-para-hombre-1.html", 13], [es, "https://www.primor.eu/es_es/calvin-klein-euphoria-eau-de-toilette-para-hombre-1.html", null],
+  [es, "https://www.primor.eu/es_es/guerlain-les-legendaires-mitsouko-eau-de-parfum-1.html", 16], [es, "https://www.primor.eu/es_es/chanel-n-5-eau-de-parfum-vaporizador-1.html", 17],
+  [es, "https://www.primor.eu/es_es/dior-dior-homme-cologne-1.html", 19], [es, "https://www.primor.eu/es_es/rabanne-invictus-victory-absolu-parfum-intense-1.html", 20],
+  [es, "https://www.primor.eu/es_es/armani-si-eau-de-parfum-1.html", 26], [es, "https://www.primor.eu/es_es/armani-si-parfum-1.html", null], [es, "https://www.primor.eu/es_es/dior-dior-homme-eau-de-cologne-1.html", 19],
+  // "Intense" burada ayrı üründür
+  [es, "https://www.primor.eu/es_es/narciso-rodriguez-all-of-me-eau-de-parfum-intense-1.html", null],
   // parfüm olmayan ya da başka ürün
   [es, "https://www.primor.eu/es_es/carolina-herrera-good-girl-hair-mist-9126.html", null], [es, "https://www.primor.eu/es_es/carolina-herrera-good-girl-edp-recarga-89601.html", null],
   [es, "https://www.primor.eu/es_es/carolina-herrera-good-girl-estuche-112678.html", null], [pt, "https://pt.primor.eu/pt_pt/dior-dior-sauvage-spray-desodorizante-para-homem-24851.html", null],
@@ -33,7 +41,7 @@ const cases = [
 for (const [store, url, id] of cases) test(`${store.key}: ${url.split("/").at(-1)}`, () => { assert.ok(store.isProduct(new URL(url))); assert.equal(matchEuUrl(index, store, url).perfume_id, id); });
 
 test("kısa adlı parfüm yakın eşleşince tarama durmaz", () => assert.doesNotThrow(() => matchEuUrl(index, es, "https://www.primor.eu/es_es/loewe-7-cobalt-eau-de-parfum-1.html")));
-test("adres çevirisi", () => { assert.equal(euSlug("dior-dior-homme-agua-de-colonia-para-hombre"), "dior-homme-edc-erkek"); assert.equal(euSlug("nivea-gel-de-banho"), null); });
+test("adres çevirisi", () => { assert.equal(euSlug("dior-dior-eau-sauvage-agua-de-colonia-para-hombre"), "dior-eau-sauvage-edc-erkek"); assert.equal(euSlug("nivea-gel-de-banho"), null); });
 
 const ld = (x) => `<script type="application/ld+json">${JSON.stringify(x)}</script>`;
 const offer = (sku, price, stock = "InStock") => ({ "@type": "https://schema.org/Offer", sku, price, priceCurrency: "EUR", availability: `https://schema.org/${stock}` });
@@ -52,4 +60,31 @@ test("Primor: tek boylu üründe ml ad kutusundan; parfüm bölümü değilse nu
 test("Perfumes & Companhia: seçili boy", () => {
   const html = ld({ "@type": "Product", name: "Eau de Toilette", sku: "22891", gtin13: "3348900627475", brand: { name: "Dior" }, offers: offer(undefined, 496.15) }) + '<option value="1" data-url="/x?dwvar_5947M_capacidade=1000ml&amp;pid=22891&amp;quantity=1" selected>';
   assert.deepEqual(parsePerfumesCompanhia(html, "https://u").map((r) => [r.external_id, r.size_ml, r.price, r.gtin, r.title_raw]), [["22891", 1000, 496.15, "3348900627475", "Dior Eau de Toilette"]]);
+});
+
+test("Primor DE/FR/IT: aynı numaralı ürün, kendi ülke adresi", () => {
+  const fr = byKey("primor-fr"), u = "https://fr.primor.eu/fr_fr/dior-sauvage-eau-de-toilette-112332.html";
+  assert.ok(fr.isProduct(new URL(u))); assert.equal(fr.isProduct(new URL("https://fr.primor.eu/fr_fr/soldes")), false);
+  assert.equal(fr.idOf(u), "112332"); assert.equal(fr.namesFrom, "primor-es");
+  const p = { "@type": "Product", name: "Khamrah", brand: { name: "Lattafa" }, sku: "K", offers: [offer(undefined, 24.94)] };
+  for (const category of ["Parfums > Herren", "Profumi > Uomo", "Düfte"]) assert.equal(parsePrimor(ld({ ...p, category }), "https://u").length, 1, category);
+});
+test("başlık başka ürünü gösteriyorsa fiyat bağlanmaz", () => {
+  const p = (id) => index.all.find((x) => x.id === id);
+  assert.equal(titleAgrees(p(24), "French Avenue Vulcan Baie Eau de Parfum"), false); assert.equal(titleAgrees(p(24), "French Avenue Vulcan Feu Eau de Parfum"), true);
+  assert.equal(titleAgrees(p(13), "Calvin Klein Eternity Eau de Toilette für Herren"), true); assert.equal(titleAgrees(p(19), "Dior Homme Cologne"), true);
+});
+test("parfumdreams: aynı sayfadaki sürümler ayrı ayrı eşleşir, şişe olmayan boy alınmaz", () => {
+  const pd = byKey("parfumdreams-de"), url = "https://www.parfumdreams.de/Creed/Herrenduefte/Aventus/Eau-de-Parfum-Spray/index_1.aspx";
+  assert.ok(pd.isProduct(new URL(url))); assert.equal(pd.isProduct(new URL("https://www.parfumdreams.de/GUERLAIN/Make-up/Terracotta/Khol/index_2.aspx")), false);
+  assert.equal(matchEuUrl(index, pd, url).perfume_id, 22);
+  const v = (productID, name, size, price) => ({ "@type": "Product", productID, name, size, offers: { "@type": "Offer", price, priceCurrency: "EUR", availability: "https://schema.org/InStock" } });
+  const rows = parseParfumdreams(ld({ "@type": "ProductGroup", hasVariant: [v("1", "Creed Aventus Eau de Parfum Spray 50 ml", "50 ml", 235), v("2", "Creed Aventus Cologne Eau de Parfum Spray 50 ml", "50 ml", 205), v("3", "Creed Aventus Set", "1 Stk.", 9)] }), url);
+  assert.deepEqual(rows.map((r) => [r.external_id, r.size_ml, r.price, matchEuName(index, pd, pd.rowName(r, url)).perfume_id]), [["1", 50, 235, 22], ["2", 50, 205, 23]]);
+});
+test("allbeauty: liste, sterlin, stok", () => {
+  const ab = byKey("allbeauty-gb"), [p] = ab.parseList(JSON.stringify({ products: [{ handle: "p-x-1", vendor: "Rabanne", title: "1 Million Eau de Toilette Spray 100ml", variants: [{ id: 7, title: "Default Title", price: "55.00", available: false }] }] }));
+  assert.deepEqual([p.rows[0].external_id, p.rows[0].size_ml, p.rows[0].price, p.rows[0].currency, p.rows[0].in_stock], ["7", 100, 55, "GBP", false]);
+  assert.equal(matchEuName(index, ab, ab.rowName(p.rows[0])).perfume_id, 9);
+  for (const title of ["1 Million EDT 100 ml + Spritzer 10 ml", "Libre Eau de Parfum 90ml with Travel Spray", "Y Eau de Parfum 200ml &150ml Refill (Worth 294)"]) assert.equal(ab.parseList(JSON.stringify({ products: [{ handle: "x", vendor: "V", title, variants: [{ id: 1, title: "", price: "5", available: true }] }] })).length, 0, title);
 });

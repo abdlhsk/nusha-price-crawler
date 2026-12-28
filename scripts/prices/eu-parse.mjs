@@ -53,9 +53,12 @@ export function parseParfumdreams(html, url) {
   });
 }
 
-/** allbeauty (Shopify): koleksiyonun ürün listesi. Her ürün: {url, rows}; boy başlıkta ("100ml") ya da seçenek adında yazar. */
+/** Set, yedek ya da hediyeli paket: şişe fiyatı değildir ("… 90ml with Travel Spray Gift Set (Worth £188)"). */
+const GIFT = /\b(sets?|gift|worth|refill|with|pouch|duo|bundle|collection)\b|\+|ml\s*&/i;
+
+/** allbeauty (Shopify): koleksiyonun ürün listesi. Her ürün: {url, rows}; boy başlıkta ("100ml") ya da seçenek adında yazar. Setler alınmaz. */
 export function parseShopifyList(text, origin, currency) {
-  return JSON.parse(text).products.map((p) => ({
+  return JSON.parse(text).products.filter((p) => !GIFT.test(p.title)).map((p) => ({
     url: `${origin}/products/${p.handle}`,
     name: `${p.vendor} ${p.title}`,
     rows: p.variants.flatMap((v) => {

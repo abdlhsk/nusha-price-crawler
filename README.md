@@ -9,13 +9,13 @@ Nightly price and stock crawler for a few Turkish perfume shops. It runs in GitH
 
 ## Department stores (Beymen, Boyner, Cosmoland)
 
-`big-prices.yml` runs separately every night at 00:30 UTC. `scripts/prices/big-crawl.mjs` reads only the perfume category's list pages (one request every 10 seconds, robots.txt first, stops on HTTP 401/403/429), so no product page is fetched. It keeps name, size, price, stock and link; no photos, descriptions or reviews. When a shop shows an unconditional "sepette" (in-basket) price, that price is stored and the title ends with ` · sepette`.
+`big-prices.yml` runs separately every night at 00:30 UTC. `scripts/prices/big-crawl.mjs` reads only the perfume category's list pages (one request every 6 to 10 seconds, robots.txt first, stops on HTTP 401/403/429), so no product page is fetched. It keeps name, size, price, stock and link; no photos, descriptions or reviews. When a shop shows an unconditional "sepette" (in-basket) price, that price is stored and the title ends with ` · sepette`.
 
 `node scripts/prices/add-store.mjs <key>` adds the shop's row once, by hand.
 
-## European stores (Primor ES and PT, Perfumes & Companhia PT)
+## European stores (Primor ES, PT, DE, FR, IT; Perfumes & Companhia PT; parfumdreams DE; allbeauty GB)
 
-`eu-prices.yml` runs separately every night at 01:30 UTC. `scripts/prices/eu-crawl.mjs` reads each shop's own sitemap once a week, matches product addresses to our perfume list, and reads a quarter of the matched product pages each night (one request every 10 seconds, robots.txt first, stops on HTTP 401/403/429, at most 3 hours per shop). It keeps name, size, price, stock and link. Shops that refuse automated reading (or forbid it in their terms) are not crawled; they are listed at the top of `scripts/prices/eu-stores.mjs`.
+`eu-prices.yml` runs separately every night at 01:30 UTC. `scripts/prices/eu-crawl.mjs` reads each shop's own sitemap once a week, matches product addresses to our perfume list, and reads a quarter of the matched product pages each night (one request every 6 to 10 seconds, robots.txt first, stops on HTTP 401/403/429, at most 3 hours per shop). It keeps name, size, price, stock and link. allbeauty is read from its public collection list instead, in full every night. Shops that refuse automated reading (or forbid it in their terms) are not crawled; they are listed at the top of `scripts/prices/eu-stores.mjs`.
 
 `node scripts/prices/eu-crawl.mjs <key> --dry` reads a small sample and writes nothing.
 

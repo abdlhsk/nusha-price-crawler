@@ -5,7 +5,7 @@ import { MIN_SIMILARITY, normalizeTr } from "./lib.mjs";
 /** Sitenin sildiği aksanlı harfler ("extr-me" = extrême) ve bozuk yazımlar. */
 const REPAIR = [[/(^|-)extr-me(?=-|$)/g, "$1extreme"], [/(^|-)loc-o(?=-|$)/g, "$1locion"], [/(^|-)lanc-me(?=-|$)/g, "$1lancome"], [/(^|-)herm-s(?=-|$)/g, "$1hermes"], [/(^|-)chlo(?=-)/g, "$1chloe"], [/(^|-)est-e(?=-lauder)/g, "$1estee"], [/(^|-)priv-e?(?=-|$)/g, "$1prive"], [/(^|-)n-c-(\d+)/g, "$1n-$2"], [/(^|-)devoc-o(?=-|$)/g, "$1devotion"],
   [/^dolceandgabbana-/, "dolce-gabbana-"], [/^(montale)-paris-/, "$1-"], [/^(afnan)-perfumes-/, "$1-"], [/^((?:paco-)?rabanne)-one-million/, "$1-1-million"], [/^(guerlain)-les-legendaires-/, "$1-"], [/^(chanel)-n-(?=\d)/, "$1-no-"],
-  [/^(tom-ford)-private-blend-/, "$1-"], [/^jo-malone-(?!london)/, "jo-malone-london-"], [/^dolcegabbana-/, "dolce-gabbana-"], [/^dkny-/, "donna-karan-dkny-"], [/^goldfield-banks-(?!australia)/, "goldfield-banks-australia-"], [/^liquides-imaginaires-/, "les-liquides-imaginaires-"], [/-dorange-/, "-d-orange-"]];
+  [/^(tom-ford)-private-blend-/, "$1-"], [/^jo-malone-(?!london)/, "jo-malone-london-"], [/^dolcegabbana-/, "dolce-gabbana-"], [/^dkny-/, "donna-karan-dkny-"], [/^goldfield-banks-(?!australia)/, "goldfield-banks-australia-"], [/^liquides-imaginaires-/, "les-liquides-imaginaires-"], [/-dorange-/, "-d-orange-"], [/^(?:dior-)?(dior-homme)-(?:eau-de-cologne|edc|agua-de-colonia)(?=-|$)/, "$1-cologne"]];
 /** Parfüm olmayan ya da şişe sayılmayan ürünler (iki dilde). */
 const NOT_PERFUME = /(^|-)(desodorantes?|desodorizantes?|deodorant|deo|antitranspirante|after-?shave|bals?amo|locion|locao|lotion|gel|ducha|duche|shower|crema|creme|cream|corporal|corpo|cuerpo|leche|leite|estuches?|estojos?|coffrets?|cofres?|conjuntos?|set|sets|pack|packs|neceser|kit|duo|hair|cabello|cabelo|capilar|mist|bruma|jabon|jabones|sabonetes?|soap|vela|velas|candle|mikado|difusor|ambientador|limpiador|limpador|serum|sero|recargas?|refil|refill|champu|condicionador|acondicionador|mascara|mascarilla|ampola|ampolla|champo|shampoo|labial|lip|batom|maquillaje|maquilhagem|esmalte|unas|unhas|tester|probador|muestra|amostra|miniaturas?|mini|talco|polvo|po|aceite|oil|oleo|afeitado|barbear|barba|facial|rostro|rosto|manos|maos|calendario|regalo|presente|roll-on|stick|coche|carro|textil|roupa|ropa|body)(-|$)/;
 const PERFUME = /(^|-)(edp|edt|edc|eau-de-(?:parfum|toilette|cologne)|eau-(?:fraiche|intense|legere)|perfumes?|parfum|extrait|extracto|cologne|colonia|agua-de-(?:perfume|colonia|toilette)|elixir)(-|$)/;
@@ -84,6 +84,8 @@ export function matchEuName(index, store, name) {
   }
   // "The Scent Le Parfum" ayrı üründür; bizde adı "parfum" taşımayan sürüme bağlanmaz.
   if (/(^|-)le-parfum(-|$)/.test(slug) && !/(^|\s)parfum(\s|$)/.test((index.all ?? index).find((p) => p.id === m.perfume_id).text)) return no("Parfum sürümü listede yok");
+  // "Sì Parfum" da öyle; ama "Le Male Elixir Parfum" gibi adı zaten ayrı sürümde "parfum" yalnızca konsantrasyondur.
+  if (/(?<!-de)-parfum(-intense)?(-(erkek|kadin))?$/.test(slug) && !FLANKER.test(slug) && !/(^|\s)(?<!\bde )parfum(\s|$)/.test((index.all ?? index).find((p) => p.id === m.perfume_id).text)) return no("Parfum sürümü listede yok");
   return { slug, ...m };
 }
 

@@ -1,8 +1,9 @@
-// Avrupa mağazaları (İspanya, Portekiz). Liste sayfaları yerine site haritası + ürün sayfası okunur: Primor İspanya robots.txt'inde
+// Avrupa mağazaları. Liste sayfaları yerine site haritası + ürün sayfası okunur: Primor İspanya robots.txt'inde
 // 3. sayfadan sonraki listeleri kapatıyor. Ürün sayfaları gece gece dilimle okunur, tam tur en çok CYCLE_NIGHTS gece sürer.
 //
 // Fiyatı OKUNMAYAN mağazalar (sitede yalnızca arama bağlantısı): Douglas, Nocibé, Flaconi, Sephora, El Corte Inglés ve Notino tarayıcımızı
 // 403 ile geri çeviriyor (28.12.2026); Druni'nin şartları içerik ve veritabanı kullanımını yazılı izne bağlıyor. Bunlar buraya eklenmez.
+// Marionnaud, The Perfume Shop, Boots ve Superdrug da 403 veriyor; Escentual, Beauty Base, Perfume Click ve Naïma'nın şartları içeriğin yeniden kullanılmasını yasaklıyor.
 import { parseParfumdreams, parsePerfumesCompanhia, parsePrimor, parseShopifyList } from "./eu-parse.mjs";
 
 const primorSlug = (u) => u.pathname.split("/").pop().replace(/\.html$/, "").replace(/-\d+$/, "");

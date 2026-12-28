@@ -92,9 +92,8 @@ for (let n = 1; !stopped && store.listing && n <= 60; n++) {
   const r = await fetcher.get(store.listing(n), delay);
   if (block(r, "liste sayfası")) break;
   if (r.status !== 200) { errors.push(`liste sayfası ${n}: HTTP ${r.status}`); break; }
-  const items = store.parseList(r.text);
-  for (const x of items) listed.set(x.url, x);
-  if (items.length < 250) break;
+  for (const x of store.parseList(r.text)) listed.set(x.url, x);
+  if (JSON.parse(r.text).products.length < 250) break;
 }
 if (store.listing) state.urls = [...listed.keys()];
 const matchOf = (index, url) => { if (store.listing) return matchEuName(index, store, store.rowName(listed.get(url).rows[0] ?? { title_raw: "" })); if (!names) return matchEuUrl(index, store, url); const u = state.names?.[store.idOf(url)]; return u ? matchEuUrl(index, names, u) : { perfume_id: null, reason: "İspanya'da yok" }; };

@@ -1,5 +1,5 @@
-# Avrupa mağazaları (Primor İspanya ve Portekiz, Perfumes & Companhia): her gece 01:30 UTC (04:30 Türkiye), diğer işlerden bağımsız.
-# Site haritası haftada bir, eşleşen ürün sayfalarının dörtte biri her gece okunur (mağaza başına en çok 3 saat, 10 saniyede bir istek).
+# Avrupa mağazaları (Primor İspanya, Portekiz, Almanya, Fransa, İtalya; Perfumes & Companhia; parfumdreams; allbeauty): her gece 01:30 UTC (04:30 Türkiye), diğer işlerden bağımsız.
+# Site haritası haftada bir, eşleşen ürün sayfalarının dörtte biri her gece okunur (mağaza başına en çok 3 saat, 6-10 saniyede bir istek); allbeauty'de liste her gece baştan sona.
 # Sıra durumu yalnızca actions/cache'te tutulur. Depo herkese açık: loglara yalnızca sayılar yazılır.
 name: eu-prices
 on:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       store:
-        description: "Tek mağaza (primor-es, primor-pt, pc-pt); boşsa hepsi"
+        description: "Tek mağaza (primor-es, primor-pt, pc-pt, primor-de, primor-fr, primor-it, parfumdreams-de, allbeauty-gb); boşsa hepsi"
         required: false
       unread:
         description: "Gecenin dilimi yerine henüz okunmamış bütün adresler"
@@ -25,8 +25,9 @@ jobs:
       cancel-in-progress: false
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
-        store: ${{ fromJSON(inputs.store && format('["{0}"]', inputs.store) || '["primor-es","primor-pt","pc-pt"]') }}
+        store: ${{ fromJSON(inputs.store && format('["{0}"]', inputs.store) || '["primor-es","primor-pt","pc-pt","primor-de","primor-fr","primor-it","parfumdreams-de","allbeauty-gb"]') }}
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
