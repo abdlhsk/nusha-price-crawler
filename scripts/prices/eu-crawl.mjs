@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Avrupa mağazaları: site haritasından sitedeki parfümlerle eşleşen ürün adresleri çıkarılır (haftada bir), her gece bir dilimi okunur.
 //   node scripts/prices/eu-crawl.mjs primor-es --write-db            # gece işi: eşleşenlerin fiyatını store_offers'a yazar
+//   node scripts/prices/eu-crawl.mjs primor-es --write-db --unread   # elle: henüz hiç okunmamış adreslerin hepsi (yine en çok 3 saat)
 //   node scripts/prices/eu-crawl.mjs primor-es --dry --limit 5       # veritabanına yazmaz, yalnızca sayar
 // Kurallar: önce robots.txt; aynı anda tek istek, istekler arası en az 10 sn; 401/403/429'da mağaza durur. Yalnızca eşleşen ürünler yazılır.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -14,7 +15,7 @@ const LIST_MAX_AGE_DAYS = 6.5, CYCLE_NIGHTS = 4, MAX_HOURS = 3, FLUSH_EVERY = 25
 const args = process.argv.slice(2);
 const opt = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : null; };
 const store = EU_STORES.find((s) => s.key === args[0]);
-const WRITE = args.includes("--write-db"), DRY = args.includes("--dry"), LIMIT = Number(opt("limit") ?? Infinity);
+const WRITE = args.includes("--write-db"), DRY = args.includes("--dry"), UNREAD = args.includes("--unread"), LIMIT = Number(opt("limit") ?? Infinity);
 const log = console.log;
 if (!store || WRITE === DRY) { console.error("Kullanım: eu-crawl.mjs <mağaza> (--write-db | --dry [--limit N] [--samples N])"); process.exit(1); }
 
@@ -80,7 +81,7 @@ const live = new Set(wanted.map((m) => m.url));
 if (live.size) for (const u of Object.keys(state.last)) if (!live.has(u)) delete state.last[u];
 
 // 2) Gecenin dilimi: hiç okunmamışlar önce, sonra en eskiler.
-const size = Math.min(Math.ceil(wanted.length / CYCLE_NIGHTS), Math.floor((MAX_HOURS * 3600) / (delay / 1000 + 1)), LIMIT);
+const size = Math.min(UNREAD ? wanted.filter((m) => !state.last[m.url]).length : Math.ceil(wanted.length / CYCLE_NIGHTS), Math.floor((MAX_HOURS * 3600) / (delay / 1000 + 1)), LIMIT);
 const slice = [...wanted].sort((a, b) => (state.last[a.url] ?? 0) - (state.last[b.url] ?? 0)).slice(0, size);
 let batch = [];
 async function flush() {

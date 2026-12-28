@@ -10,6 +10,10 @@ on:
       store:
         description: "Tek mağaza (primor-es, primor-pt, pc-pt); boşsa hepsi"
         required: false
+      unread:
+        description: "Gecenin dilimi yerine henüz okunmamış bütün adresler"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -38,7 +42,7 @@ jobs:
           path: scripts/prices/state
           key: eu-prices-v1-${{ matrix.store }}-${{ github.run_id }}
           restore-keys: eu-prices-v1-${{ matrix.store }}-
-      - run: node scripts/prices/eu-crawl.mjs ${{ matrix.store }} --write-db
+      - run: node scripts/prices/eu-crawl.mjs ${{ matrix.store }} --write-db ${{ inputs.unread && '--unread' || '' }}
       - uses: actions/cache/save@v4
         if: always()
         with:
