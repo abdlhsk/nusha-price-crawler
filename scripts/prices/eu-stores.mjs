@@ -12,7 +12,7 @@ const pcSlug = (u) => u.pathname.split("/").filter(Boolean).at(-2) ?? "";
 export const primorId = (url) => new URL(url).pathname.match(/-(\d+)\.html$/)?.[1] ?? null;
 const primorAbroad = (cc, extra = {}) => ({
   key: `primor-${cc}`, name: "Primor", country: cc.toUpperCase(), origin: `https://${cc}.primor.eu`, sitemaps: [`https://${cc}.primor.eu/media/sitemap_${cc}_product_product.xml`],
-  isProduct: (u) => new RegExp(`^/${cc}_${cc}/[^/]+-\\d+\\.html$`).test(u.pathname), namesFrom: "primor-es", idOf: primorId, slug: primorSlug, parse: parsePrimor, minDelaySec: 6, ...extra,
+  isProduct: (u) => new RegExp(`^/${cc}_${cc}/[^/]+-\\d+\\.html$`).test(u.pathname), namesFrom: "primor-es", idOf: primorId, slug: primorSlug, checkTitle: true, parse: parsePrimor, minDelaySec: 6, ...extra,
 });
 
 /** parfumdreams adresi: /Marka/Damenduefte/Seri/Eau-de-Parfum-Spray/index_123.aspx */
@@ -20,8 +20,8 @@ const DREAMS = /^\/([^/]+)\/(Damenduefte|Herrenduefte|Unisexduefte|Unisex-Duefte
 const dreamsSlug = (u) => { const [, brand, dept, line, kind] = decodeURIComponent(u.pathname).match(DREAMS) ?? []; return brand ? `${brand}-${line}-${kind}-${dept === "Damenduefte" ? "mujer" : dept === "Herrenduefte" ? "hombre" : ""}` : ""; };
 
 export const EU_STORES = [
-  { key: "primor-es", name: "Primor", country: "ES", origin: "https://www.primor.eu", sitemaps: ["https://www.primor.eu/media/sitemap_es_product.xml"], isProduct: (u) => /^\/es_es\/[^/]+-\d+\.html$/.test(u.pathname), slug: primorSlug, parse: parsePrimor, minDelaySec: 10 },
-  { key: "primor-pt", name: "Primor", country: "PT", origin: "https://pt.primor.eu", sitemaps: ["https://pt.primor.eu/media/sitemap_pt_product_product.xml"], isProduct: (u) => /^\/pt_pt\/[^/]+-\d+\.html$/.test(u.pathname), slug: primorSlug, parse: parsePrimor, minDelaySec: 10 },
+  { key: "primor-es", name: "Primor", country: "ES", origin: "https://www.primor.eu", sitemaps: ["https://www.primor.eu/media/sitemap_es_product.xml"], isProduct: (u) => /^\/es_es\/[^/]+-\d+\.html$/.test(u.pathname), slug: primorSlug, checkTitle: true, parse: parsePrimor, minDelaySec: 10 },
+  { key: "primor-pt", name: "Primor", country: "PT", origin: "https://pt.primor.eu", sitemaps: ["https://pt.primor.eu/media/sitemap_pt_product_product.xml"], isProduct: (u) => /^\/pt_pt\/[^/]+-\d+\.html$/.test(u.pathname), slug: primorSlug, checkTitle: true, parse: parsePrimor, minDelaySec: 10 },
   {
     key: "pc-pt", name: "Perfumes & Companhia", country: "PT", origin: "https://www.perfumesecompanhia.pt", sitemaps: ["https://www.perfumesecompanhia.pt/sitemap_index.xml"], sitemapFilter: (u) => /-product\.xml$/.test(u),
     isProduct: (u) => /^\/pt\/[^/]+\/\d+M\.html$/.test(u.pathname), slug: pcSlug, gluedSex: true, parse: parsePerfumesCompanhia, minDelaySec: 10,

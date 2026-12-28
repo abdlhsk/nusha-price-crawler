@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Fetcher, UA, buildSlugIndex, parseRobots, parseSitemap, resolveExtraits } from "./lib.mjs";
 import { EU_STORES } from "./eu-stores.mjs";
-import { matchEuName, matchEuUrl } from "./eu-match.mjs";
+import { matchEuName, matchEuUrl, titleAgrees } from "./eu-match.mjs";
 
 const LIST_MAX_AGE_DAYS = 6.5, CYCLE_NIGHTS = 4, MAX_HOURS = 3, FLUSH_EVERY = 25;
 const args = process.argv.slice(2);
@@ -99,7 +99,7 @@ for (let n = 1; !stopped && store.listing && n <= 60; n++) {
 if (store.listing) state.urls = [...listed.keys()];
 const matchOf = (index, url) => { if (store.listing) return matchEuName(index, store, store.rowName(listed.get(url).rows[0] ?? { title_raw: "" })); if (!names) return matchEuUrl(index, store, url); const u = state.names?.[store.idOf(url)]; return u ? matchEuUrl(index, names, u) : { perfume_id: null, reason: "İspanya'da yok" }; };
 const index = stopped ? [] : await loadIndex();
-const textOf = (id) => (index.all ?? index).find((p) => p.id === id).text;
+const perfumeOf = (id) => (index.all ?? index).find((p) => p.id === id), textOf = (id) => perfumeOf(id).text;
 const matches = stopped ? [] : resolveExtraits(state.urls.map((url) => ({ url, ...matchOf(index, url) })));
 const wanted = matches.filter((m) => m.perfume_id);
 log(`${store.name} ${store.country}: haritada ${state.urls.length} ürün, parfüm ${matches.filter((m) => m.slug).length}, eşleşen ${wanted.length} adres (${new Set(wanted.map((m) => m.perfume_id)).size} parfüm), bekleme ${delay / 1000} sn`);
@@ -118,7 +118,7 @@ async function flush() {
   written += rows.length; batch = [];
 }
 const sample = [];
-let notPerfume = 0, empty = 0, gone = 0, sold = 0, sized = 0;
+let notPerfume = 0, empty = 0, renamed = 0, gone = 0, sold = 0, sized = 0;
 for (const m of stopped ? [] : slice) {
   const r = store.listing ? { status: 200 } : await fetcher.get(m.url, delay);
   pages++;
@@ -129,6 +129,7 @@ for (const m of stopped ? [] : slice) {
   const rows = store.listing ? listed.get(m.url).rows : store.parse(r.text, m.url);
   if (rows === null) { notPerfume++; continue; }
   if (!rows.length) { empty++; continue; }
+  if (store.checkTitle && !titleAgrees(perfumeOf(m.perfume_id), rows[0].title_raw)) { renamed++; if (DRY) sample.push(`BAŞLIK FARKLI: ${rows[0].title_raw} ≠ ${textOf(m.perfume_id)}`); continue; }
   const matched = store.rowName && !store.listing ? rows.flatMap((x) => { const own = matchEuName(index, store, store.rowName(x, m.url)); return own.perfume_id ? [{ x, own }] : []; }) : rows.map((x) => ({ x, own: m }));
   okRows += rows.length; sold += rows.filter((x) => !x.in_stock).length; sized += rows.filter((x) => x.size_ml).length;
   const now = new Date().toISOString();
@@ -140,7 +141,7 @@ await flush();
 if (!DRY || !opt("limit")) save();
 if (pages >= 20 && empty > pages / 2) errors.push(`${empty}/${pages} sayfada fiyat okunamadı: sayfa yapısı değişmiş olabilir`);
 if (runId) await db("PATCH", `store_feed_runs?id=eq.${runId}`, { finished_at: new Date().toISOString(), urls_seen: pages, rows_ok: okRows, rows_matched: written, error: errors.length ? errors.join(" | ").slice(0, 1000) : null }, "return=minimal");
-log(`${store.name} ${store.country}: okunan sayfa ${pages}/${slice.length}, fiyat satırı ${okRows} (ml'li ${sized}, tükenmiş ${sold}), ${WRITE ? "yazılan" : "yazılacak"} ${written}; parfüm değil ${notPerfume}, fiyatsız ${empty}, kalkmış ${gone}; istek ${fetcher.requests}; ${UA}`);
+log(`${store.name} ${store.country}: okunan sayfa ${pages}/${slice.length}, fiyat satırı ${okRows} (ml'li ${sized}, tükenmiş ${sold}), ${WRITE ? "yazılan" : "yazılacak"} ${written}; parfüm değil ${notPerfume}, fiyatsız ${empty}, başlığı başka ürün ${renamed}, kalkmış ${gone}; istek ${fetcher.requests}; ${UA}`);
 if (sample.length) log("Örnek:\n  " + sample.slice(0, Number(opt("samples"))).join("\n  "));
 if (DRY && opt("near")) { // eşleştirme denetimi: rastgele eşleşenler ve elenenler
   const pick = (a, n) => [...a].sort((x, y) => (x.url < y.url ? -1 : 1)).filter((_, i, all) => i % Math.max(1, Math.floor(all.length / n)) === 0).slice(0, n);

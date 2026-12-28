@@ -1,6 +1,6 @@
 // İspanyolca ve Portekizce ürün adresini, büyük mağaza eşleştirmesinin (big-match.mjs) bildiği biçime çevirir. Eşleştirme kuralları orada kalır.
 import { matchBigStoreUrl } from "./big-match.mjs";
-import { MIN_SIMILARITY } from "./lib.mjs";
+import { MIN_SIMILARITY, normalizeTr } from "./lib.mjs";
 
 /** Sitenin sildiği aksanlı harfler ("extr-me" = extrême) ve bozuk yazımlar. */
 const REPAIR = [[/(^|-)extr-me(?=-|$)/g, "$1extreme"], [/(^|-)loc-o(?=-|$)/g, "$1locion"], [/(^|-)lanc-me(?=-|$)/g, "$1lancome"], [/(^|-)herm-s(?=-|$)/g, "$1hermes"], [/(^|-)chlo(?=-)/g, "$1chloe"], [/(^|-)est-e(?=-lauder)/g, "$1estee"], [/(^|-)priv-e?(?=-|$)/g, "$1prive"], [/(^|-)n-c-(\d+)/g, "$1n-$2"], [/(^|-)devoc-o(?=-|$)/g, "$1devotion"],
@@ -85,4 +85,11 @@ export function matchEuName(index, store, name) {
   // "The Scent Le Parfum" ayrı üründür; bizde adı "parfum" taşımayan sürüme bağlanmaz.
   if (/(^|-)le-parfum(-|$)/.test(slug) && !/(^|\s)parfum(\s|$)/.test((index.all ?? index).find((p) => p.id === m.perfume_id).text)) return no("Parfum sürümü listede yok");
   return { slug, ...m };
+}
+
+const LOOSE = new Set(["eau", "de", "parfum", "toilette", "cologne", "extrait", "perfume", "perfumes", "parfums", "the", "le", "la", "les", "l", "d", "of", "and", "et", "by", "pour", "for", "in", "homme", "femme", "man", "men", "woman", "women", "him", "her", "uomo", "donna"]);
+/** Adresteki ad eskiyse sayfanın başlığı başka ürünü gösterir ("vulcan-feu" adresinde "Vulcan Baie"): parfümün bütün ayırt edici sözcükleri başlıkta geçmelidir. */
+export function titleAgrees(p, title) {
+  const flat = (t) => normalizeTr(t).replace(/musk/g, "musc").replace(/ /g, ""), brand = new Set(normalizeTr(p.brand).split(" ")), text = flat(title);
+  return normalizeTr(p.text).split(" ").every((t) => LOOSE.has(t) || brand.has(t) || /^(19|20)\d\d$/.test(t) || text.includes(flat(t)));
 }

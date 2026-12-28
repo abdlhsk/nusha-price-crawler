@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        store: ["parfumdreams-de", "allbeauty-gb"]
+        store: ["parfumdreams-de", "allbeauty-gb", "primor-it"]
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -24,4 +24,4 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - run: node scripts/prices/eu-crawl.mjs ${{ matrix.store }} --dry --limit 8 --samples 70 --near 60
+      - run: node scripts/prices/eu-crawl.mjs ${{ matrix.store }} --dry --limit ${{ matrix.store == 'primor-it' && 45 || 8 }} --samples 90 --near 60
