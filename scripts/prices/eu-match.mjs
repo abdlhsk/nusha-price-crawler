@@ -4,7 +4,7 @@ import { MIN_SIMILARITY } from "./lib.mjs";
 
 /** Sitenin sildiği aksanlı harfler ("extr-me" = extrême) ve bozuk yazımlar. */
 const REPAIR = [[/(^|-)extr-me(?=-|$)/g, "$1extreme"], [/(^|-)loc-o(?=-|$)/g, "$1locion"], [/(^|-)lanc-me(?=-|$)/g, "$1lancome"], [/(^|-)herm-s(?=-|$)/g, "$1hermes"], [/(^|-)chlo(?=-)/g, "$1chloe"], [/(^|-)est-e(?=-lauder)/g, "$1estee"], [/(^|-)priv-e?(?=-|$)/g, "$1prive"], [/(^|-)n-c-(\d+)/g, "$1n-$2"], [/(^|-)devoc-o(?=-|$)/g, "$1devotion"],
-  [/^dolceandgabbana-/, "dolce-gabbana-"], [/^(montale)-paris-/, "$1-"], [/^(afnan)-perfumes-/, "$1-"], [/^((?:paco-)?rabanne)-one-million/, "$1-1-million"]];
+  [/^dolceandgabbana-/, "dolce-gabbana-"], [/^(montale)-paris-/, "$1-"], [/^(afnan)-perfumes-/, "$1-"], [/^((?:paco-)?rabanne)-one-million/, "$1-1-million"], [/^(guerlain)-les-legendaires-/, "$1-"], [/^(chanel)-n-(?=\d)/, "$1-no-"]];
 /** Parfüm olmayan ya da şişe sayılmayan ürünler (iki dilde). */
 const NOT_PERFUME = /(^|-)(desodorantes?|desodorizantes?|deodorant|deo|antitranspirante|after-?shave|bals?amo|locion|locao|lotion|gel|ducha|duche|shower|crema|creme|cream|corporal|corpo|cuerpo|leche|leite|estuches?|estojos?|coffrets?|cofres?|conjuntos?|set|sets|pack|packs|neceser|kit|duo|hair|cabello|cabelo|capilar|mist|bruma|jabon|jabones|sabonetes?|soap|vela|velas|candle|mikado|difusor|ambientador|limpiador|limpador|serum|sero|recargas?|refil|refill|champu|condicionador|acondicionador|mascara|mascarilla|ampola|ampolla|champo|shampoo|labial|lip|batom|maquillaje|maquilhagem|esmalte|unas|unhas|tester|probador|muestra|amostra|miniaturas?|mini|talco|polvo|po|aceite|oil|oleo|afeitado|barbear|barba|facial|rostro|rosto|manos|maos|calendario|regalo|presente|roll-on|stick|coche|carro|textil|roupa|ropa|body)(-|$)/;
 const PERFUME = /(^|-)(edp|edt|edc|eau-de-(?:parfum|toilette|cologne)|eau-(?:fraiche|intense|legere)|perfumes?|parfum|extrait|extracto|cologne|colonia|agua-de-(?:perfume|colonia|toilette)|elixir)(-|$)/;
@@ -27,6 +27,20 @@ export function euSlug(raw) {
   return s.replace(/(^|-)perfumes?(?=-(?:kadin|erkek)|$)/g, "$1").replace(/-{2,}/g, "-").replace(/^-|-$/g, "");
 }
 
+/** Adı zaten ayrı bir sürüm olan parfümde sondaki "intense" konsantrasyondur: "1 Million Elixir … Parfum Intense". */
+const FLANKER = /(^|-)(le-parfum|elixir|absolu|absolute|absolutely|extremely|essence|profumo|iced|victory|pure-musc-blanc)(-|$)/;
+/**
+ * İlk denemede bulunamayan ad için, aynı ürünü gösteren başka yazılışlar. Bunlar yalnızca birebir tutarsa kabul edilir.
+ * Yıl: mağaza sürüm yılını yazmaz, satılan şişe en yeni sürümdür ("Dior Homme Cologne" → 2022).
+ */
+export function otherSpellings(slug, reason = "") {
+  const out = [slug];
+  if (/^armani-/.test(slug)) out.push(`giorgio-${slug}`, `giorgio-armani-${slug}`, `giorgio-armani-emporio-${slug}`, slug.replace(/^armani-/, "giorgio-armani-emporio-armani-"));
+  for (const s of [...out]) { const t = s.replace(/-intense(?=(-(?:erkek|kadin))?$)/, ""); if (t !== s && /(^|-)(parfum|edp|edt|toilette|erkek|kadin)(-|$)/.test(t) && FLANKER.test(t)) out.push(t); }
+  if (/^belirsiz/.test(reason)) for (const s of [...out]) for (let y = new Date().getFullYear(); y >= 2010; y--) out.push(`${s}-${y}`);
+  return out.slice(1);
+}
+
 /** Mağaza cinsiyeti ayrı yazar ("Eternity … hombre"), bizde adın içindedir ("Eternity For Men"). */
 const SEX = { erkek: { other: "Kadın", names: ["for-men", "pour-homme", "homme", "man", "men", "for-him"] }, kadin: { other: "Erkek", names: ["for-women", "pour-femme", "femme", "woman", "for-her"] } };
 
@@ -47,7 +61,12 @@ export function matchEuUrl(index, store, url) {
     else if (m.perfume_id && !text.replaceAll(" ", "").includes(word[1] + word[2])) m = { ...m, perfume_id: null, reason: "cinsiyet uyuşmuyor" };
   }
   const no = (reason) => ({ slug, perfume_id: null, match_method: null, match_score: null, reason });
-  if (!m.perfume_id) return { slug, ...m };
+  if (!m.perfume_id) {
+    // "The Scent Le Parfum" burada da ayrı üründür; aşağıdaki cinsiyet ve Parfum denetimleri bulunan ada da uygulanır.
+    const other = otherSpellings(slug, m.reason).map((s) => [s, match(s)]).find(([, x]) => x.perfume_id && x.match_method === "exact");
+    if (!other) return { slug, ...m };
+    [slug, m] = other;
+  }
   // Fazla sözcükle tutan ad kabul edilmez: "The Icon Woman", erkek parfümü "The Icon" değildir.
   if (m.match_method !== "exact" && !(m.near && m.match_score >= MIN_SIMILARITY)) return no("ad uyumu düşük");
   // Mağazanın yazdığı cinsiyetle bizdeki ters düşüyorsa aynı adın öbür sürümü aranır, yoksa bağlanmaz.
