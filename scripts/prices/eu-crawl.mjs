@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Fetcher, UA, buildSlugIndex, parseRobots, parseSitemap, resolveExtraits } from "./lib.mjs";
 import { EU_STORES } from "./eu-stores.mjs";
-import { matchEuName, matchEuUrl, titleAgrees } from "./eu-match.mjs";
+import { matchEuName, matchEuUrl, notPerfumeTitle, titleAgrees } from "./eu-match.mjs";
 
 const LIST_MAX_AGE_DAYS = 6.5, CYCLE_NIGHTS = 4, MAX_HOURS = 3, FLUSH_EVERY = 25;
 const args = process.argv.slice(2);
@@ -96,7 +96,11 @@ for (let n = 1; !stopped && store.listing && n <= 60; n++) {
   if (JSON.parse(r.text).products.length < 250) break;
 }
 if (store.listing) state.urls = [...listed.keys()];
-const matchOf = (index, url) => { if (store.listing) return matchEuName(index, store, store.rowName(listed.get(url).rows[0] ?? { title_raw: "" })); if (!names) return matchEuUrl(index, store, url); const u = state.names?.[store.idOf(url)]; return u ? matchEuUrl(index, names, u) : { perfume_id: null, reason: "İspanya'da yok" }; };
+const matchOf = (index, url) => {
+  if (store.listing) return matchEuName(index, store, store.rowName(listed.get(url).rows[0] ?? { title_raw: "" }));
+  const own = matchEuUrl(index, store, url), other = names && !own.perfume_id && state.names?.[store.idOf(url)];
+  return other ? matchEuUrl(index, names, other) : own;
+};
 const index = stopped ? [] : await loadIndex();
 const perfumeOf = (id) => (index.all ?? index).find((p) => p.id === id), textOf = (id) => perfumeOf(id).text;
 const matches = stopped ? [] : resolveExtraits(state.urls.map((url) => ({ url, ...matchOf(index, url) })));
@@ -128,8 +132,15 @@ for (const m of stopped ? [] : slice) {
   const rows = store.listing ? listed.get(m.url).rows : store.parse(r.text, m.url);
   if (rows === null) { notPerfume++; continue; }
   if (!rows.length) { empty++; continue; }
-  if (store.checkTitle && !titleAgrees(perfumeOf(m.perfume_id), rows[0].title_raw)) { renamed++; if (DRY) sample.push(`BAŞLIK FARKLI: ${rows[0].title_raw} ≠ ${textOf(m.perfume_id)}`); continue; }
-  const matched = store.rowName && !store.listing ? rows.flatMap((x) => { const own = matchEuName(index, store, store.rowName(x, m.url)); return own.perfume_id ? [{ x, own }] : []; }) : rows.map((x) => ({ x, own: m }));
+  let page = m;
+  if (store.checkTitle && (notPerfumeTitle(rows[0].title_raw) || !titleAgrees(perfumeOf(m.perfume_id), rows[0].title_raw))) {
+    // Adres eski ya da numara başka ülkede başka ürün: sayfanın kendi başlığıyla yeniden eşleştirilir, olmazsa fiyat yazılmaz.
+    renamed++;
+    page = matchEuName(index, store, rows[0].title_raw);
+    if (DRY) sample.push(`BAŞLIK FARKLI: ${rows[0].title_raw} ≠ ${textOf(m.perfume_id)}, yerine ${page.perfume_id ? textOf(page.perfume_id) : "-"}`);
+    if (!page.perfume_id || !titleAgrees(perfumeOf(page.perfume_id), rows[0].title_raw)) continue;
+  }
+  const matched = store.rowName && !store.listing ? rows.flatMap((x) => { const own = matchEuName(index, store, store.rowName(x, m.url)); return own.perfume_id ? [{ x, own }] : []; }) : rows.map((x) => ({ x, own: page }));
   okRows += rows.length; sold += rows.filter((x) => !x.in_stock).length; sized += rows.filter((x) => x.size_ml).length;
   const now = new Date().toISOString();
   batch.push(...matched.map(({ x, own }) => ({ store_id: storeId, country_code: store.country, ...x, last_seen_at: now, price_updated_at: now, perfume_id: own.perfume_id, match_method: own.match_method, match_score: own.match_score })));

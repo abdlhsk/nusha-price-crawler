@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildSlugIndex } from "./lib.mjs";
-import { euSlug, matchEuName, matchEuUrl, titleAgrees } from "./eu-match.mjs";
+import { euSlug, matchEuName, matchEuUrl, notPerfumeTitle, titleAgrees } from "./eu-match.mjs";
 import { parseParfumdreams, parsePerfumesCompanhia, parsePrimor, parseShopifyList } from "./eu-parse.mjs";
 import { EU_STORES } from "./eu-stores.mjs";
 
@@ -87,4 +87,13 @@ test("allbeauty: liste, sterlin, stok", () => {
   assert.deepEqual([p.rows[0].external_id, p.rows[0].size_ml, p.rows[0].price, p.rows[0].currency, p.rows[0].in_stock], ["7", 100, 55, "GBP", false]);
   assert.equal(matchEuName(index, ab, ab.rowName(p.rows[0])).perfume_id, 9);
   for (const title of ["1 Million EDT 100 ml + Spritzer 10 ml", "Libre Eau de Parfum 90ml with Travel Spray", "Y Eau de Parfum 200ml &150ml Refill (Worth 294)"]) assert.equal(ab.parseList(JSON.stringify({ products: [{ handle: "x", vendor: "V", title, variants: [{ id: 1, title: "", price: "5", available: true }] }] })).length, 0, title);
+});
+
+test("Almanca, Fransızca, İtalyanca adresler", () => {
+  for (const [k, u, id] of [
+    ["primor-it", "https://it.primor.eu/it_it/calvin-klein-eternity-edt-da-uomo-1.html", 13], ["primor-de", "https://de.primor.eu/de_de/calvin-klein-eternity-eau-de-toilette-fur-herren-1.html", 13],
+    ["primor-fr", "https://fr.primor.eu/fr_fr/dior-sauvage-eau-de-toilette-112332.html", 4], ["primor-de", "https://de.primor.eu/de_de/carolina-herrera-good-girl-eau-de-parfum-nachladen-89601.html", null],
+    ["primor-it", "https://it.primor.eu/it_it/dior-sauvage-deodorante-spray-24851.html", null], ["primor-de", "https://de.primor.eu/de_de/dior-sauvage-gel-aus-rasieren-107476.html", null],
+  ]) assert.equal(matchEuUrl(index, byKey(k), u).perfume_id, id, u);
+  assert.equal(notPerfumeTitle("Al Wataniah Body Mist Shagaf Al Ward"), true); assert.equal(notPerfumeTitle("Dior Sauvage Eau de Toilette"), false);
 });

@@ -9,7 +9,7 @@ import { parseParfumdreams, parsePerfumesCompanhia, parsePrimor, parseShopifyLis
 const primorSlug = (u) => u.pathname.split("/").pop().replace(/\.html$/, "").replace(/-\d+$/, "");
 const pcSlug = (u) => u.pathname.split("/").filter(Boolean).at(-2) ?? "";
 
-/** Primor aynı ürüne her ülkede aynı numarayı verir ("…-112332.html"). Almanca, Fransızca ve İtalyanca adlar yerine İspanya'daki adla eşleştirilir. */
+/** Primor eski ürünlere her ülkede aynı numarayı verir ("…-112332.html"): kendi adresiyle eşleşmeyen ürün İspanya'daki adıyla aranır. Yeni ürünlerde numara tutmayabilir, son sözü sayfa başlığı söyler (checkTitle). */
 export const primorId = (url) => new URL(url).pathname.match(/-(\d+)\.html$/)?.[1] ?? null;
 const primorAbroad = (cc, extra = {}) => ({
   key: `primor-${cc}`, name: "Primor", country: cc.toUpperCase(), origin: `https://${cc}.primor.eu`, sitemaps: [`https://${cc}.primor.eu/media/sitemap_${cc}_product_product.xml`],

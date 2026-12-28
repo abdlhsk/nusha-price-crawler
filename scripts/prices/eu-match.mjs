@@ -7,7 +7,7 @@ const REPAIR = [[/(^|-)extr-me(?=-|$)/g, "$1extreme"], [/(^|-)loc-o(?=-|$)/g, "$
   [/^dolceandgabbana-/, "dolce-gabbana-"], [/^(montale)-paris-/, "$1-"], [/^(afnan)-perfumes-/, "$1-"], [/^((?:paco-)?rabanne)-one-million/, "$1-1-million"], [/^(guerlain)-les-legendaires-/, "$1-"], [/^(chanel)-n-(?=\d)/, "$1-no-"],
   [/^(tom-ford)-private-blend-/, "$1-"], [/^jo-malone-(?!london)/, "jo-malone-london-"], [/^dolcegabbana-/, "dolce-gabbana-"], [/^dkny-/, "donna-karan-dkny-"], [/^goldfield-banks-(?!australia)/, "goldfield-banks-australia-"], [/^liquides-imaginaires-/, "les-liquides-imaginaires-"], [/-dorange-/, "-d-orange-"], [/^(?:dior-)?(dior-homme)-(?:eau-de-cologne|edc|agua-de-colonia)(?=-|$)/, "$1-cologne"]];
 /** Parfüm olmayan ya da şişe sayılmayan ürünler (iki dilde). */
-const NOT_PERFUME = /(^|-)(desodorantes?|desodorizantes?|deodorant|deo|antitranspirante|after-?shave|bals?amo|locion|locao|lotion|gel|ducha|duche|shower|crema|creme|cream|corporal|corpo|cuerpo|leche|leite|estuches?|estojos?|coffrets?|cofres?|conjuntos?|set|sets|pack|packs|neceser|kit|duo|hair|cabello|cabelo|capilar|mist|bruma|jabon|jabones|sabonetes?|soap|vela|velas|candle|mikado|difusor|ambientador|limpiador|limpador|serum|sero|recargas?|refil|refill|champu|condicionador|acondicionador|mascara|mascarilla|ampola|ampolla|champo|shampoo|labial|lip|batom|maquillaje|maquilhagem|esmalte|unas|unhas|tester|probador|muestra|amostra|miniaturas?|mini|talco|polvo|po|aceite|oil|oleo|afeitado|barbear|barba|facial|rostro|rosto|manos|maos|calendario|regalo|presente|roll-on|stick|coche|carro|textil|roupa|ropa|body)(-|$)/;
+const NOT_PERFUME = /(^|-)(desodorantes?|desodorizantes?|deodorant|deo|antitranspirante|after-?shave|bals?amo|locion|locao|lotion|gel|ducha|duche|shower|crema|creme|cream|corporal|corpo|cuerpo|leche|leite|estuches?|estojos?|coffrets?|cofres?|conjuntos?|set|sets|pack|packs|neceser|kit|duo|hair|cabello|cabelo|capilar|mist|bruma|jabon|jabones|sabonetes?|soap|vela|velas|candle|mikado|difusor|ambientador|limpiador|limpador|serum|sero|recargas?|refil|refill|champu|condicionador|acondicionador|mascara|mascarilla|ampola|ampolla|champo|shampoo|labial|lip|batom|maquillaje|maquilhagem|esmalte|unas|unhas|tester|probador|muestra|amostra|miniaturas?|mini|talco|polvo|po|aceite|oil|oleo|afeitado|barbear|barba|facial|rostro|rosto|manos|maos|calendario|regalo|presente|roll-on|stick|coche|carro|textil|roupa|ropa|body|deodorante|lozione|corpo|bagnoschiuma|doccia|sapone|crema|cremes?|capelli|viso|labbra|mani|cofanetto|cofanetti|confezione|ricarica|candela|dopobarba|duschgel|dusch|seifen?|seife|korper|haar|haare|hande|gesicht|lippen|lippenstift|geschenkset|nachladen|nachfullen|nachfullpackung|kerze|rasier\w*|corps|savon|douche|cheveux|visage|mains|levres|recharge|bougie|rasage|apres-rasage|reinigung)(-|$)/;
 const PERFUME = /(^|-)(edp|edt|edc|eau-de-(?:parfum|toilette|cologne)|eau-(?:fraiche|intense|legere)|perfumes?|parfum|extrait|extracto|cologne|colonia|agua-de-(?:perfume|colonia|toilette)|elixir)(-|$)/;
 
 const safeDecode = (t) => { try { return decodeURIComponent(t); } catch { return t; } }; // başlıkta tek başına "%" olabilir
@@ -24,6 +24,9 @@ export function euSlug(raw) {
     .replace(/(^|-)(?:perfumes?-)?(?:unisexo?|unissexo?)(?=-|$)/g, "$1")
     .replace(/(^|-)(?:vaporizador|vaporizer|vaporisateur|recargable|recargavel|recarregavel|rechargeable|refillable|spray|natural)(?=-|$)/g, "$1")
     .replace(/(^|-)intenso(?=-|$)/g, "$1intense").replace(/(^|-)(\d+)-?(?:ml|vap|v)(?=-|$)/g, "$1").replace(/-{2,}/g, "-").replace(/^-|-$/g, "");
+  // Almanca, Fransızca ve İtalyanca mağaza adresleri.
+  s = s.replace(/(^|-)(?:(?:da|per|fur|pour)-)?(?:herren|manner|mann|uomini)(?=-|$)|(^|-)(?:da|per)-uomo(?=-|$)/g, "$1$2erkek").replace(/(^|-)(?:(?:da|per|fur|pour)-)?(?:damen|frauen|frau|donne)(?=-|$)|(^|-)(?:da|per)-donna(?=-|$)/g, "$1$2kadin")
+    .replace(/(^|-)(?:profumo|parfum)-(kadin|erkek)(?=-)/g, "$1$2").replace(/-{2,}/g, "-").replace(/^-|-$/g, "");
   // Marka iki kez yazılmışsa biri atılır ("dior-dior-sauvage").
   s = s.replace(/^([a-z0-9]{3,}(?:-[a-z0-9]+)?)-\1(?=-)/, "$1");
   // Sondaki "perfume" ürün türüdür, konsantrasyon değil.
@@ -95,3 +98,6 @@ export function titleAgrees(p, title) {
   const flat = (t) => normalizeTr(t).replace(/musk/g, "musc").replace(/ /g, ""), brand = new Set(normalizeTr(p.brand).split(" ")), text = flat(title);
   return normalizeTr(p.text).split(" ").every((t) => LOOSE.has(t) || brand.has(t) || /^(19|20)\d\d$/.test(t) || text.includes(flat(t)));
 }
+
+/** Başlık vücut spreyi, set gibi şişe olmayan bir ürünü mü anlatıyor? */
+export const notPerfumeTitle = (title) => NOT_PERFUME.test(normalizeTr(title).replace(/ /g, "-"));
