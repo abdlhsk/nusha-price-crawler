@@ -27,6 +27,9 @@ export function euSlug(raw) {
   return s.replace(/(^|-)perfumes?(?=-(?:kadin|erkek)|$)/g, "$1").replace(/-{2,}/g, "-").replace(/^-|-$/g, "");
 }
 
+/** Mağaza cinsiyeti ayrı yazar ("Eternity … hombre"), bizde adın içindedir ("Eternity For Men"). */
+const SEX = { erkek: { other: "Kadın", names: ["for-men", "pour-homme", "homme", "man", "men", "for-him"] }, kadin: { other: "Erkek", names: ["for-women", "pour-femme", "femme", "woman", "for-her"] } };
+
 /** @returns {{perfume_id:number|null, match_method:string|null, match_score:number|null, reason?:string}} */
 export function matchEuUrl(index, store, url) {
   let slug = euSlug(store.slug(new URL(url)));
@@ -41,12 +44,19 @@ export function matchEuUrl(index, store, url) {
     const text = m.perfume_id ? (index.all ?? index).find((p) => p.id === m.perfume_id).text : "";
     if (g.perfume_id) { slug = glued; m = g; }
     // Harf adın kendisinde yoksa ("Nebras" gibi değilse) cinsiyettir; o cinsiyette karşılığı olmayan ürün bağlanmaz.
-    else if (m.perfume_id && !text.split(" ").includes(word[1] + word[2])) m = { ...m, perfume_id: null, reason: "cinsiyet uyuşmuyor" };
+    else if (m.perfume_id && !text.replaceAll(" ", "").includes(word[1] + word[2])) m = { ...m, perfume_id: null, reason: "cinsiyet uyuşmuyor" };
   }
   const no = (reason) => ({ slug, perfume_id: null, match_method: null, match_score: null, reason });
   if (!m.perfume_id) return { slug, ...m };
   // Fazla sözcükle tutan ad kabul edilmez: "The Icon Woman", erkek parfümü "The Icon" değildir.
   if (m.match_method !== "exact" && !(m.near && m.match_score >= MIN_SIMILARITY)) return no("ad uyumu düşük");
+  // Mağazanın yazdığı cinsiyetle bizdeki ters düşüyorsa aynı adın öbür sürümü aranır, yoksa bağlanmaz.
+  const sex = slug.match(/(?:^|-)(erkek|kadin)(?=-|$)/)?.[1];
+  const genderOf = (id) => (index.all ?? index).find((p) => p.id === id).gender;
+  if (sex && genderOf(m.perfume_id) === SEX[sex].other) {
+    const other = SEX[sex].names.map((n) => match(slug.replace(sex, `${n}-${sex}`))).find((x) => x.perfume_id && (x.match_method === "exact" || x.match_score >= 0.95) && genderOf(x.perfume_id) !== SEX[sex].other);
+    return other ? { slug, ...other } : no("cinsiyet uyuşmuyor");
+  }
   // "The Scent Le Parfum" ayrı üründür; bizde adı "parfum" taşımayan sürüme bağlanmaz.
   if (/(^|-)le-parfum(-|$)/.test(slug) && !/(^|\s)parfum(\s|$)/.test((index.all ?? index).find((p) => p.id === m.perfume_id).text)) return no("Parfum sürümü listede yok");
   return { slug, ...m };

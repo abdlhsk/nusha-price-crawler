@@ -23,6 +23,7 @@ const cases = [
   [pc, "https://www.perfumesecompanhia.pt/pt/dior-eau-sauvage-extreme-eau-de-toilette/5963M.html", 3],
   [pc, "https://www.perfumesecompanhia.pt/pt/calvin-klein-eternityh-eau-de-parfum/1M.html", 13], [pc, "https://www.perfumesecompanhia.pt/pt/calvin-klein-euphorias-eau-de-parfum/2M.html", 14],
   [pc, "https://www.perfumesecompanhia.pt/pt/hermes-terre-dhermes-eau-de-toilette/3M.html", 15],
+  [es, "https://www.primor.eu/es_es/calvin-klein-eternity-eau-de-toilette-para-hombre-1.html", 13], [es, "https://www.primor.eu/es_es/calvin-klein-euphoria-eau-de-toilette-para-hombre-1.html", null],
   // parfüm olmayan ya da başka ürün
   [es, "https://www.primor.eu/es_es/carolina-herrera-good-girl-hair-mist-9126.html", null], [es, "https://www.primor.eu/es_es/carolina-herrera-good-girl-edp-recarga-89601.html", null],
   [es, "https://www.primor.eu/es_es/carolina-herrera-good-girl-estuche-112678.html", null], [pt, "https://pt.primor.eu/pt_pt/dior-dior-sauvage-spray-desodorizante-para-homem-24851.html", null],
