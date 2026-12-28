@@ -34,8 +34,15 @@ export function matchEuUrl(index, store, url) {
   const match = (s) => matchBigStoreUrl(index, `https://x/${s}`, { inPerfumeCategory: true });
   let m = match(slug);
   // Perfumes & Companhia cinsiyeti ada yapıştırıyor: "eternityh" = Eternity erkek, "euphorias" = Euphoria kadın.
-  const glued = store.gluedSex && slug.replace(/([a-z0-9]{2,})([hs])(?=-(?:eau-de-|ed[pt]))/, (_, w, x) => `${w}-${x === "h" ? "erkek" : "kadin"}`);
-  if (glued && glued !== slug && m.match_method !== "exact" && !(m.match_score >= 0.95)) { slug = glued; m = match(slug); }
+  const word = store.gluedSex && m.match_method !== "exact" && slug.match(/(?:^|-)([a-z0-9]{2,})([hs])(?=-(?:eau-de-|ed[pt]))/);
+  if (word) {
+    const glued = slug.replace(`${word[1]}${word[2]}`, `${word[1]}-${word[2] === "h" ? "erkek" : "kadin"}`);
+    const g = match(glued);
+    const text = m.perfume_id ? (index.all ?? index).find((p) => p.id === m.perfume_id).text : "";
+    if (g.perfume_id) { slug = glued; m = g; }
+    // Harf adın kendisinde yoksa ("Nebras" gibi değilse) cinsiyettir; o cinsiyette karşılığı olmayan ürün bağlanmaz.
+    else if (m.perfume_id && !text.split(" ").includes(word[1] + word[2])) m = { ...m, perfume_id: null, reason: "cinsiyet uyuşmuyor" };
+  }
   const no = (reason) => ({ slug, perfume_id: null, match_method: null, match_score: null, reason });
   if (!m.perfume_id) return { slug, ...m };
   // Fazla sözcükle tutan ad kabul edilmez: "The Icon Woman", erkek parfümü "The Icon" değildir.

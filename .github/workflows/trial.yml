@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        store: ["pc-pt"]
+        store: ["primor-es","primor-pt","pc-pt"]
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -24,4 +24,4 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - run: node scripts/prices/eu-crawl.mjs ${{ matrix.store }} --dry --limit 1 --near 36 && node scripts/prices/_brands.mjs
+      - run: node scripts/prices/eu-crawl.mjs ${{ matrix.store }} --dry --limit 12 --near 40
