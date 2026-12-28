@@ -1,0 +1,23 @@
+# GEÇİCİ: hangi parfümün Avrupa'da satışta olduğunu sayar. Yalnızca bu dalda, veritabanına yazmadan çalışır.
+name: trial
+on:
+  push:
+    branches: ["claude/project-thread-g1qoot"]
+permissions:
+  contents: read
+concurrency:
+  group: trial-eu
+  cancel-in-progress: false
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node scripts/trial/count.mjs
