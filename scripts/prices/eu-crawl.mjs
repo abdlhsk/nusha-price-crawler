@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Fetcher, UA, buildSlugIndex, parseRobots, parseSitemap, resolveExtraits } from "./lib.mjs";
 import { EU_STORES } from "./eu-stores.mjs";
-import { matchEuUrl } from "./eu-match.mjs";
+import { matchEuName, matchEuUrl } from "./eu-match.mjs";
 
 const LIST_MAX_AGE_DAYS = 6.5, CYCLE_NIGHTS = 4, MAX_HOURS = 3, FLUSH_EVERY = 25;
 const args = process.argv.slice(2);
@@ -97,7 +97,7 @@ for (let n = 1; !stopped && store.listing && n <= 60; n++) {
   if (items.length < 250) break;
 }
 if (store.listing) state.urls = [...listed.keys()];
-const matchOf = (index, url) => { if (!names) return matchEuUrl(index, store, url); const u = state.names?.[store.idOf(url)]; return u ? matchEuUrl(index, names, u) : { perfume_id: null, reason: "İspanya'da yok" }; };
+const matchOf = (index, url) => { if (store.listing) return matchEuName(index, store, store.rowName(listed.get(url).rows[0] ?? { title_raw: "" })); if (!names) return matchEuUrl(index, store, url); const u = state.names?.[store.idOf(url)]; return u ? matchEuUrl(index, names, u) : { perfume_id: null, reason: "İspanya'da yok" }; };
 const index = stopped ? [] : await loadIndex();
 const textOf = (id) => (index.all ?? index).find((p) => p.id === id).text;
 const matches = stopped ? [] : resolveExtraits(state.urls.map((url) => ({ url, ...matchOf(index, url) })));
@@ -129,10 +129,11 @@ for (const m of stopped ? [] : slice) {
   const rows = store.listing ? listed.get(m.url).rows : store.parse(r.text, m.url);
   if (rows === null) { notPerfume++; continue; }
   if (!rows.length) { empty++; continue; }
+  const matched = store.rowName && !store.listing ? rows.flatMap((x) => { const own = matchEuName(index, store, store.rowName(x, m.url)); return own.perfume_id ? [{ x, own }] : []; }) : rows.map((x) => ({ x, own: m }));
   okRows += rows.length; sold += rows.filter((x) => !x.in_stock).length; sized += rows.filter((x) => x.size_ml).length;
   const now = new Date().toISOString();
-  batch.push(...rows.map((x) => ({ store_id: storeId, country_code: store.country, ...x, last_seen_at: now, price_updated_at: now, perfume_id: m.perfume_id, match_method: m.match_method, match_score: m.match_score })));
-  if (DRY && opt("samples")) sample.push(...rows.map((x) => `${x.title_raw} | ${x.size_ml} ml | ${x.price} ${x.currency} | ${x.in_stock ? "var" : "yok"} → ${textOf(m.perfume_id)}`));
+  batch.push(...matched.map(({ x, own }) => ({ store_id: storeId, country_code: store.country, ...x, last_seen_at: now, price_updated_at: now, perfume_id: own.perfume_id, match_method: own.match_method, match_score: own.match_score })));
+  if (DRY && opt("samples")) sample.push(...matched.map(({ x, own }) => `${x.title_raw} | ${x.size_ml} ml | ${x.price} ${x.currency} | ${x.in_stock ? "var" : "yok"} → ${textOf(own.perfume_id)}`));
   if (batch.length >= FLUSH_EVERY) { await flush(); save(); }
 }
 await flush();

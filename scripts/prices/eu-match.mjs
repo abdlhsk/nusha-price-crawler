@@ -4,14 +4,17 @@ import { MIN_SIMILARITY } from "./lib.mjs";
 
 /** Sitenin sildiği aksanlı harfler ("extr-me" = extrême) ve bozuk yazımlar. */
 const REPAIR = [[/(^|-)extr-me(?=-|$)/g, "$1extreme"], [/(^|-)loc-o(?=-|$)/g, "$1locion"], [/(^|-)lanc-me(?=-|$)/g, "$1lancome"], [/(^|-)herm-s(?=-|$)/g, "$1hermes"], [/(^|-)chlo(?=-)/g, "$1chloe"], [/(^|-)est-e(?=-lauder)/g, "$1estee"], [/(^|-)priv-e?(?=-|$)/g, "$1prive"], [/(^|-)n-c-(\d+)/g, "$1n-$2"], [/(^|-)devoc-o(?=-|$)/g, "$1devotion"],
-  [/^dolceandgabbana-/, "dolce-gabbana-"], [/^(montale)-paris-/, "$1-"], [/^(afnan)-perfumes-/, "$1-"], [/^((?:paco-)?rabanne)-one-million/, "$1-1-million"], [/^(guerlain)-les-legendaires-/, "$1-"], [/^(chanel)-n-(?=\d)/, "$1-no-"]];
+  [/^dolceandgabbana-/, "dolce-gabbana-"], [/^(montale)-paris-/, "$1-"], [/^(afnan)-perfumes-/, "$1-"], [/^((?:paco-)?rabanne)-one-million/, "$1-1-million"], [/^(guerlain)-les-legendaires-/, "$1-"], [/^(chanel)-n-(?=\d)/, "$1-no-"],
+  [/^(tom-ford)-private-blend-/, "$1-"], [/^jo-malone-(?!london)/, "jo-malone-london-"], [/^dolcegabbana-/, "dolce-gabbana-"], [/^dkny-/, "donna-karan-dkny-"], [/^goldfield-banks-(?!australia)/, "goldfield-banks-australia-"], [/^liquides-imaginaires-/, "les-liquides-imaginaires-"], [/-dorange-/, "-d-orange-"]];
 /** Parfüm olmayan ya da şişe sayılmayan ürünler (iki dilde). */
 const NOT_PERFUME = /(^|-)(desodorantes?|desodorizantes?|deodorant|deo|antitranspirante|after-?shave|bals?amo|locion|locao|lotion|gel|ducha|duche|shower|crema|creme|cream|corporal|corpo|cuerpo|leche|leite|estuches?|estojos?|coffrets?|cofres?|conjuntos?|set|sets|pack|packs|neceser|kit|duo|hair|cabello|cabelo|capilar|mist|bruma|jabon|jabones|sabonetes?|soap|vela|velas|candle|mikado|difusor|ambientador|limpiador|limpador|serum|sero|recargas?|refil|refill|champu|condicionador|acondicionador|mascara|mascarilla|ampola|ampolla|champo|shampoo|labial|lip|batom|maquillaje|maquilhagem|esmalte|unas|unhas|tester|probador|muestra|amostra|miniaturas?|mini|talco|polvo|po|aceite|oil|oleo|afeitado|barbear|barba|facial|rostro|rosto|manos|maos|calendario|regalo|presente|roll-on|stick|coche|carro|textil|roupa|ropa|body)(-|$)/;
 const PERFUME = /(^|-)(edp|edt|edc|eau-de-(?:parfum|toilette|cologne)|eau-(?:fraiche|intense|legere)|perfumes?|parfum|extrait|extracto|cologne|colonia|agua-de-(?:perfume|colonia|toilette)|elixir)(-|$)/;
 
+const safeDecode = (t) => { try { return decodeURIComponent(t); } catch { return t; } }; // başlıkta tek başına "%" olabilir
+
 /** "…-perfume-de-mujer" → "…-kadin"; "agua de colonia" → "edc". Parfüm değilse null. */
 export function euSlug(raw) {
-  let s = decodeURIComponent(raw).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  let s = safeDecode(raw).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   for (const [from, to] of REPAIR) s = s.replace(from, to);
   if (NOT_PERFUME.test(s) || !PERFUME.test(s)) return null;
   s = s.replace(/(^|-)(edicion|edicao|edition|ed)-(limitada|limitee|limited|coleccionista|coleccionador|colecionador|especial)(?=-|$)/g, "$1limited-edition")
@@ -45,8 +48,11 @@ export function otherSpellings(slug, reason = "") {
 const SEX = { erkek: { other: "Kadın", names: ["for-men", "pour-homme", "homme", "man", "men", "for-him"] }, kadin: { other: "Erkek", names: ["for-women", "pour-femme", "femme", "woman", "for-her"] } };
 
 /** @returns {{perfume_id:number|null, match_method:string|null, match_score:number|null, reason?:string}} */
-export function matchEuUrl(index, store, url) {
-  let slug = euSlug(store.slug(new URL(url)));
+export const matchEuUrl = (index, store, url) => matchEuName(index, store, store.slug(new URL(url)));
+
+/** Adresteki ya da başlıktaki adla eşleştirir. */
+export function matchEuName(index, store, name) {
+  let slug = euSlug(name);
   if (!slug) return { perfume_id: null, match_method: null, match_score: null, reason: "parfüm değil" };
   const match = (s) => matchBigStoreUrl(index, `https://x/${s}`, { inPerfumeCategory: true });
   let m = match(slug);

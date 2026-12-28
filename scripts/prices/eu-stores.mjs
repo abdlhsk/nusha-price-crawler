@@ -30,7 +30,9 @@ export const EU_STORES = [
   {
     key: "parfumdreams-de", name: "parfumdreams", country: "DE", origin: "https://www.parfumdreams.de", sitemaps: ["https://www.parfumdreams.de/Sitemaps/sitemap.de.xml"], sitemapFilter: (u) => /\/Articles\.de\d+\.xml$/.test(u),
     isProduct: (u) => DREAMS.test(decodeURIComponent(u.pathname)), slug: dreamsSlug, parse: parseParfumdreams, minDelaySec: 6,
+    // Aynı sayfada ayrı sürümler de satılır (Aventus, Aventus Absolu, Aventus Cologne): her satır kendi adıyla eşleştirilir.
+    rowName: (row, url) => `${row.title_raw.replace(/\s\d+(?:[.,]\d+)?\s*ml.*$/i, "")} ${/\/Damenduefte\//.test(url) ? "mujer" : /\/Herrenduefte\//.test(url) ? "hombre" : ""}`,
   },
   // Ürün sayfası yerine koleksiyon listesi okunur (sayfada 250 ürün): bütün mağaza her gece birkaç istekle biter.
-  { key: "allbeauty-gb", name: "allbeauty", country: "GB", origin: "https://www.allbeauty.com", listing: (n) => `https://www.allbeauty.com/collections/fragrance/products.json?limit=250&page=${n}`, parseList: (t) => parseShopifyList(t, "https://www.allbeauty.com", "GBP"), slug: (u) => u.pathname.split("/").pop(), minDelaySec: 6 },
+  { key: "allbeauty-gb", name: "allbeauty", country: "GB", origin: "https://www.allbeauty.com", listing: (n) => `https://www.allbeauty.com/collections/fragrance/products.json?limit=250&page=${n}`, parseList: (t) => parseShopifyList(t, "https://www.allbeauty.com", "GBP"), slug: (u) => u.pathname.split("/").pop(), rowName: (row) => row.title_raw.replace(/\s\d+(?:[.,]\d+)?\s*ml.*$/i, ""), minDelaySec: 6 },
 ];
