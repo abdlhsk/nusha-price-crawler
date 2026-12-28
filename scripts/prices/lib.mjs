@@ -283,7 +283,7 @@ export function matchTitle(index, title) {
 
 // ── URL slug'ından eşleştirme (sitemap'teki ürün adresinden, sayfa çekmeden) ──
 // Varyant sözcükleri: slug'da fazladan geçiyorsa (ve parfüm adında yoksa) FARKLI ürün sayılır, eşleştirilmez.
-const VARIANT_WORDS = new Set(["absolu", "absolue", "absolute", "intense", "intens", "intensely", "elixir", "extreme", "extrait", "cologne", "concentree", "noir", "sport", "night", "nuit", "royal", "limited", "edition", "collector", "flanker", "private", "reserve", "legend", "gold", "silver", "black", "white", "red", "blue", "forever", "essence"]);
+export const VARIANT_WORDS = new Set(["absolu", "absolue", "absolute", "intense", "intens", "intensely", "elixir", "extreme", "extrait", "cologne", "concentree", "noir", "sport", "night", "nuit", "royal", "limited", "edition", "collector", "flanker", "private", "reserve", "legend", "gold", "silver", "black", "white", "red", "blue", "forever", "essence"]);
 // Slug'da fazladan geçmesi eşleşmeyi bozmayan sözcükler (konsantrasyon etiketi, boy, "dekant" vb.).
 const CONC_WORDS = new Set(["edt", "edp", "edc", "eau", "toilette", "parfum", "de", "pour", "tester", "decant", "dekant", "ml", "set", "sample", "numune", "mini", "deluxe", "travel", "vintage", "orijinal", "original", "kutulu"]);
 const TRAILING = new Set(["edp", "edt", "tester", "decant", "dekant", "ml", "set", "sample", "numune", "mini", "deluxe", "travel", "vintage", "orijinal", "original", "kutulu"]);
@@ -411,7 +411,7 @@ const HARMLESS_EXTRA = new Set([...FILLER, ...MALE, ...FEMALE, ...LINES.flat()])
 const indexOfPhrase = (tokens, phrase) => tokens.findIndex((_, i) => phrase.every((w, n) => tokens[i + n] === w));
 const without = (tokens, phrase) => { const i = indexOfPhrase(tokens, phrase); return i < 0 ? tokens : [...tokens.slice(0, i), ...tokens.slice(i + phrase.length)]; };
 
-function brandVariants(name) {
+export function brandVariants(name) {
   const full = normalizeTr(name).split(" ").filter(Boolean);
   const list = [full, ...(BRAND_ALIASES[full.join(" ")] ?? []).map((a) => a.split(" "))];
   let short = full;
