@@ -1,28 +1,25 @@
-// Geçici deneme: izin veren mağazaların site haritası ve birer örnek sayfası. Veritabanı yok.
-import { mkdirSync, writeFileSync } from "node:fs";
-import { Fetcher, parseRobots, parseSitemap } from "../prices/lib.mjs";
-mkdirSync("out", { recursive: true });
-const jobs = {
-  notinode: ["https://www.notino.de", ["https://www.notino.de/sitemap.xml", "https://www.notino.de/parfum/"], /product/i],
-  notinoit: ["https://www.notino.it", ["https://www.notino.it/sitemap.xml", "https://www.notino.it/profumi/"], /product/i],
-  primores: ["https://www.primor.eu", ["https://www.primor.eu/media/sitemap_es_product.xml", "https://www.primor.eu/media/sitemap_es_category.xml"], null],
-  primorpt: ["https://pt.primor.eu", ["https://pt.primor.eu/media/sitemap_pt_product_product.xml", "https://pt.primor.eu/media/sitemap_pt_category_category.xml"], null],
-  pc: ["https://www.perfumesecompanhia.pt", ["https://www.perfumesecompanhia.pt/sitemap_index.xml"], /product/i],
-};
-await Promise.all(Object.entries(jobs).map(async ([k, [origin, urls, child]]) => {
-  const f = new Fetcher(), out = [];
-  let i = 0;
-  const get = async (u) => { const r = await f.get(u, 5000); out.push(`${k} ${r.status} ${r.text.length} ${u}`); writeFileSync(`out/${k}-${i++}.txt`, u + "\n" + r.text.slice(0, 6e6)); return r; };
-  const robots = parseRobots((await get(`${origin}/robots.txt`)).text);
-  for (const u of urls) {
-    if (!robots.allowed(u)) { out.push(`${k} YASAK ${u}`); continue; }
-    const r = await get(u);
-    if (r.status === 403 || r.status === 429) break;
-    if (/sitemap/.test(u)) {
-      let s = parseSitemap(r.text);
-      out.push(`  index=${s.isIndex} ${s.locs.length} adres`, ...s.locs.slice(0, 25).map((x) => "   " + x));
-      if (s.isIndex && child) { const c = s.locs.filter((x) => child.test(x)).slice(0, 2); for (const x of c.length ? c : s.locs.slice(0, 2)) { const q = await get(x), t = parseSitemap(q.text); out.push(`  ${t.locs.length} adres`, ...t.locs.slice(0, 5).map((y) => "   " + y)); } }
-    }
+// Geçici deneme: Primor ve Perfumes & Companhia ürün sayfası yapısı. Veritabanı yok.
+import { Fetcher, parseProductPage, parseRobots, parseSitemap, jsonLdProducts } from "../prices/lib.mjs";
+const f = new Fetcher(), g = new Fetcher();
+async function primor(o, map) {
+  const rt = (await f.get(`${o}/robots.txt`, 5000)).text; if (/pt/.test(o)) console.log("ROBOTS", rt);
+  const robots = parseRobots(rt);
+  const locs = [...new Set(parseSitemap((await f.get(o + map, 5000)).text).locs)].filter((u) => /\.html$/.test(u));
+  console.log(o, locs.length, "eau-de:", locs.filter((u) => /eau-de|perfume|parfum|edp|edt/.test(u)).length);
+  const pick = [/sauvage/, /aventus/, /good-girl/, /khamrah/].flatMap((re) => locs.filter((u) => re.test(u)).slice(0, 12)); console.log(pick.join("\n"));
+  for (const u of locs.filter((u) => /dior-sauvage.*(eau|edp|edt)|good-girl/.test(u)).slice(0, 2)) {
+    const r = await f.get(u, 5000); console.log("\nSAYFA", r.status, r.text.length, robots.allowed(u), u);
+    console.log(JSON.stringify(parseProductPage(r.text, u)).slice(0, 2500));
+    console.log("LD", JSON.stringify(jsonLdProducts(r.text)).slice(0, 2500));
+    for (const m of r.text.matchAll(/.{120}(?:jsonConfig|spConfig|optionPrices).{300}/g)) { console.log("CFG", m[0].slice(0, 420)); break; }
   }
-  console.log(out.join("\n") + "\n");
-}));
+}
+async function pc() {
+  const o = "https://www.perfumesecompanhia.pt", robots = parseRobots((await g.get(`${o}/robots.txt`, 5000)).text);
+  const idx = await g.get(`${o}/sitemap_index.xml`, 5000); console.log("PC", idx.status, idx.text.slice(0, 1500));
+  if (idx.status !== 200) return;
+  let locs = []; for (const m of parseSitemap(idx.text).locs.filter((x) => /product|0/.test(x)).slice(0, 4)) { const r = await g.get(m, 5000); const t = parseSitemap(r.text).locs; console.log("PC", r.status, m, t.length, t.slice(0, 3).join(" ")); locs.push(...t); }
+  const pick = [/sauvage/, /aventus/, /good-girl/].flatMap((re) => locs.filter((u) => re.test(u)).slice(0, 8)); console.log(pick.join("\n"));
+  for (const u of pick.filter((x) => /good-girl|sauvage/.test(x)).slice(0, 2)) { const r = await g.get(u, 5000); console.log("\nPC SAYFA", r.status, r.text.length, robots.allowed(u), u); console.log(JSON.stringify(parseProductPage(r.text, u)).slice(0, 2500)); console.log("LD", JSON.stringify(jsonLdProducts(r.text)).slice(0, 2000)); }
+}
+await Promise.all([primor("https://www.primor.eu", "/media/sitemap_es_product.xml").then(() => primor("https://pt.primor.eu", "/media/sitemap_pt_product_product.xml")), pc()]);
