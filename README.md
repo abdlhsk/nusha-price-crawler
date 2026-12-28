@@ -13,6 +13,12 @@ Nightly price and stock crawler for a few Turkish perfume shops. It runs in GitH
 
 `node scripts/prices/add-store.mjs <key>` adds the shop's row once, by hand.
 
+## European stores (Primor ES and PT, Perfumes & Companhia PT)
+
+`eu-prices.yml` runs separately every night at 01:30 UTC. `scripts/prices/eu-crawl.mjs` reads each shop's own sitemap once a week, matches product addresses to our perfume list, and reads a quarter of the matched product pages each night (one request every 10 seconds, robots.txt first, stops on HTTP 401/403/429, at most 3 hours per shop). It keeps name, size, price, stock and link. Shops that refuse automated reading (or forbid it in their terms) are not crawled; they are listed at the top of `scripts/prices/eu-stores.mjs`.
+
+`node scripts/prices/eu-crawl.mjs <key> --dry` reads a small sample and writes nothing.
+
 ## Secrets
 
 Set these in the repository's Actions secrets:
