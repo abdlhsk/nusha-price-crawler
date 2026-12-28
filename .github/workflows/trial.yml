@@ -18,3 +18,5 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: node scripts/trial/probe.mjs
+      - uses: actions/upload-artifact@v4
+        with: { name: probe, path: out, retention-days: 1 }
