@@ -1,0 +1,123 @@
+#!/usr/bin/env node
+// Avrupa mağazaları: site haritasından sitedeki parfümlerle eşleşen ürün adresleri çıkarılır (haftada bir), her gece bir dilimi okunur.
+//   node scripts/prices/eu-crawl.mjs primor-es --write-db            # gece işi: eşleşenlerin fiyatını store_offers'a yazar
+//   node scripts/prices/eu-crawl.mjs primor-es --dry --limit 5       # veritabanına yazmaz, yalnızca sayar
+// Kurallar: önce robots.txt; aynı anda tek istek, istekler arası en az 10 sn; 401/403/429'da mağaza durur. Yalnızca eşleşen ürünler yazılır.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Fetcher, UA, buildSlugIndex, parseRobots, parseSitemap, resolveExtraits } from "./lib.mjs";
+import { EU_STORES } from "./eu-stores.mjs";
+import { matchEuUrl } from "./eu-match.mjs";
+
+const LIST_MAX_AGE_DAYS = 6.5, CYCLE_NIGHTS = 4, MAX_HOURS = 3, FLUSH_EVERY = 25;
+const args = process.argv.slice(2);
+const opt = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : null; };
+const store = EU_STORES.find((s) => s.key === args[0]);
+const WRITE = args.includes("--write-db"), DRY = args.includes("--dry"), LIMIT = Number(opt("limit") ?? Infinity);
+const log = console.log;
+if (!store || WRITE === DRY) { console.error("Kullanım: eu-crawl.mjs <mağaza> (--write-db | --dry [--limit N] [--samples N])"); process.exit(1); }
+
+const base = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!base || !key) { console.error("NEXT_PUBLIC_SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY gerekir (deneme de parfüm listesini okur)."); process.exit(1); }
+async function db(method, path, body, prefer) {
+  if (method !== "GET" && !WRITE) throw new Error("Denemede yazma yapılmaz.");
+  const res = await fetch(`${base}/rest/v1/${path}`, { method, headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(prefer ? { Prefer: prefer } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) throw new Error(`${method} ${path.split("?")[0]} başarısız: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
+  return res;
+}
+async function loadIndex() {
+  const rows = [];
+  for (let off = 0; ; off += 1000) {
+    const page = await (await db("GET", `perfumes?select=id,search_text,gender,brands(name)&order=id&limit=1000&offset=${off}`)).json();
+    rows.push(...page);
+    if (page.length < 1000) return buildSlugIndex(rows);
+  }
+}
+
+const STATE = join(dirname(fileURLToPath(import.meta.url)), "state", `eu-${store.key}.json`);
+const state = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : { listAt: 0, urls: [], last: {} };
+const save = () => { mkdirSync(dirname(STATE), { recursive: true }); writeFileSync(STATE, JSON.stringify(state)); };
+
+const startedAt = new Date().toISOString(), errors = [];
+let storeId = null, runId = null, pages = 0, okRows = 0, written = 0, stopped = false;
+if (WRITE) {
+  // Aynı adda mağaza birden çok ülkede olabilir (Primor): ad ve ülkeyle bulunur. Panelden silinen ya da o ülkede kapatılan mağaza taranmaz.
+  const found = await (await db("GET", `stores?select=id,store_countries!inner(country_code,active)&name=eq.${encodeURIComponent(store.name)}&store_countries.country_code=eq.${store.country}&store_countries.active=is.true`)).json();
+  if (found.length !== 1) { log(`${store.name} ${store.country}: stores tablosunda ${found.length} satır, taranmadı.`); process.exit(0); }
+  storeId = found[0].id;
+  runId = (await (await db("POST", "store_feed_runs", { store_id: storeId, started_at: startedAt }, "return=representation")).json())[0]?.id;
+}
+
+const fetcher = new Fetcher({ useCache: DRY });
+const block = (r, what) => { if (![401, 403, 429].includes(r.status)) return false; errors.push(`${what}: HTTP ${r.status}, mağaza durduruldu`); return (stopped = true); };
+const rob = await fetcher.get(`${store.origin}/robots.txt`, store.minDelaySec * 1000);
+if (rob.status !== 200) { errors.push(`robots.txt HTTP ${rob.status}`); stopped = true; }
+const robots = parseRobots(rob.status === 200 ? rob.text : ""), delay = Math.max(robots.crawlDelaySec ?? 0, store.minDelaySec) * 1000;
+
+// 1) Haftalık liste: site haritasındaki ürün adresleri. Eşleştirme her gece güncel kurallarla ve parfüm listesiyle yeniden yapılır.
+if (!stopped && Date.now() - state.listAt > LIST_MAX_AGE_DAYS * 864e5) {
+  const queue = [...store.sitemaps], urls = new Set(); let complete = true;
+  while (queue.length && !stopped) {
+    const u = queue.shift();
+    if (!robots.allowed(u)) { errors.push("site haritası robots.txt'te kapalı"); complete = false; continue; }
+    const r = await fetcher.get(u, delay);
+    if (block(r, "site haritası")) break;
+    if (r.status !== 200) { errors.push(`site haritası: HTTP ${r.status}`); complete = false; continue; }
+    const sm = parseSitemap(r.text);
+    if (sm.isIndex) queue.push(...sm.locs.filter((x) => !store.sitemapFilter || store.sitemapFilter(x)));
+    else for (const x of sm.locs) if (store.isProduct(new URL(x)) && robots.allowed(x)) urls.add(x);
+  }
+  if (!stopped && complete && urls.size) { state.urls = [...urls]; state.listAt = Date.now(); }
+}
+const index = stopped ? [] : await loadIndex();
+const matches = stopped ? [] : resolveExtraits(state.urls.map((url) => ({ url, ...matchEuUrl(index, store, url) })));
+const wanted = matches.filter((m) => m.perfume_id);
+log(`${store.name} ${store.country}: haritada ${state.urls.length} ürün, parfüm ${matches.filter((m) => m.slug).length}, eşleşen ${wanted.length} adres (${new Set(wanted.map((m) => m.perfume_id)).size} parfüm), bekleme ${delay / 1000} sn`);
+// Listeden düşen adreslerin sıra kaydı da silinir.
+const live = new Set(wanted.map((m) => m.url));
+if (live.size) for (const u of Object.keys(state.last)) if (!live.has(u)) delete state.last[u];
+
+// 2) Gecenin dilimi: hiç okunmamışlar önce, sonra en eskiler.
+const size = Math.min(Math.ceil(wanted.length / CYCLE_NIGHTS), Math.floor((MAX_HOURS * 3600) / (delay / 1000 + 1)), LIMIT);
+const slice = [...wanted].sort((a, b) => (state.last[a.url] ?? 0) - (state.last[b.url] ?? 0)).slice(0, size);
+let batch = [];
+async function flush() {
+  if (!batch.length) return;
+  const rows = [...new Map(batch.map((x) => [x.external_id, x])).values()];
+  if (WRITE) await db("POST", "store_offers?on_conflict=store_id,external_id", rows, "resolution=merge-duplicates,return=minimal");
+  written += rows.length; batch = [];
+}
+const sample = [];
+let notPerfume = 0, empty = 0, gone = 0, sold = 0, sized = 0;
+for (const m of stopped ? [] : slice) {
+  const r = await fetcher.get(m.url, delay);
+  pages++;
+  if (block(r, "ürün sayfası")) break;
+  state.last[m.url] = Date.now();
+  if (r.status === 404 || r.status === 410) { gone++; if (WRITE) await db("PATCH", `store_offers?store_id=eq.${storeId}&product_url=eq.${encodeURIComponent(m.url)}`, { in_stock: false }, "return=minimal"); continue; }
+  if (r.status !== 200) { errors.push(`ürün sayfası: HTTP ${r.status}`); if (errors.length >= 10) { stopped = true; break; } continue; }
+  const rows = store.parse(r.text, m.url);
+  if (rows === null) { notPerfume++; continue; }
+  if (!rows.length) { empty++; continue; }
+  okRows += rows.length; sold += rows.filter((x) => !x.in_stock).length; sized += rows.filter((x) => x.size_ml).length;
+  const now = new Date().toISOString();
+  batch.push(...rows.map((x) => ({ store_id: storeId, country_code: store.country, ...x, last_seen_at: now, price_updated_at: now, perfume_id: m.perfume_id, match_method: m.match_method, match_score: m.match_score })));
+  if (DRY && opt("samples")) sample.push(...rows.map((x) => `${x.title_raw} | ${x.size_ml} ml | ${x.price} ${x.currency} | ${x.in_stock ? "var" : "yok"} → ${index.find((p) => p.id === m.perfume_id).text}`));
+  if (batch.length >= FLUSH_EVERY) { await flush(); save(); }
+}
+await flush();
+if (!DRY || !opt("limit")) save();
+if (pages >= 20 && empty > pages / 2) errors.push(`${empty}/${pages} sayfada fiyat okunamadı: sayfa yapısı değişmiş olabilir`);
+if (runId) await db("PATCH", `store_feed_runs?id=eq.${runId}`, { finished_at: new Date().toISOString(), urls_seen: pages, rows_ok: okRows, rows_matched: written, error: errors.length ? errors.join(" | ").slice(0, 1000) : null }, "return=minimal");
+log(`${store.name} ${store.country}: okunan sayfa ${pages}/${slice.length}, fiyat satırı ${okRows} (ml'li ${sized}, tükenmiş ${sold}), ${WRITE ? "yazılan" : "yazılacak"} ${written}; parfüm değil ${notPerfume}, fiyatsız ${empty}, kalkmış ${gone}; istek ${fetcher.requests}; ${UA}`);
+if (sample.length) log("Örnek:\n  " + sample.slice(0, Number(opt("samples"))).join("\n  "));
+if (DRY && opt("near")) { // eşleştirme denetimi: rastgele eşleşenler ve elenenler
+  const pick = (a, n) => [...a].sort((x, y) => (x.url < y.url ? -1 : 1)).filter((_, i, all) => i % Math.max(1, Math.floor(all.length / n)) === 0).slice(0, n);
+  const n = Number(opt("near")), text = (id) => index.find((p) => p.id === id).text;
+  log("Yakın eşleşenler:\n  " + pick(wanted.filter((m) => m.match_method !== "exact"), n).map((m) => `${m.slug} → ${text(m.perfume_id)} (${m.match_score})`).join("\n  "));
+  log("Kesin eşleşenler:\n  " + pick(wanted.filter((m) => m.match_method === "exact"), n / 2).map((m) => `${m.slug} → ${text(m.perfume_id)}`).join("\n  "));
+  log("Elenen parfümler:\n  " + pick(matches.filter((m) => m.slug && !m.perfume_id), n).map((m) => `${m.slug}: ${m.reason}`).join("\n  "));
+}
+if (errors.length) log("Hatalar:\n  " + errors.join("\n  "));
+if (stopped) process.exit(1);
