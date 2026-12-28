@@ -3,10 +3,21 @@
 //
 // Fiyatı OKUNMAYAN mağazalar (sitede yalnızca arama bağlantısı): Douglas, Nocibé, Flaconi, Sephora, El Corte Inglés ve Notino tarayıcımızı
 // 403 ile geri çeviriyor (28.12.2026); Druni'nin şartları içerik ve veritabanı kullanımını yazılı izne bağlıyor. Bunlar buraya eklenmez.
-import { parsePerfumesCompanhia, parsePrimor } from "./eu-parse.mjs";
+import { parseParfumdreams, parsePerfumesCompanhia, parsePrimor, parseShopifyList } from "./eu-parse.mjs";
 
 const primorSlug = (u) => u.pathname.split("/").pop().replace(/\.html$/, "").replace(/-\d+$/, "");
 const pcSlug = (u) => u.pathname.split("/").filter(Boolean).at(-2) ?? "";
+
+/** Primor aynı ürüne her ülkede aynı numarayı verir ("…-112332.html"). Almanca, Fransızca ve İtalyanca adlar yerine İspanya'daki adla eşleştirilir. */
+export const primorId = (url) => new URL(url).pathname.match(/-(\d+)\.html$/)?.[1] ?? null;
+const primorAbroad = (cc, extra = {}) => ({
+  key: `primor-${cc}`, name: "Primor", country: cc.toUpperCase(), origin: `https://${cc}.primor.eu`, sitemaps: [`https://${cc}.primor.eu/media/sitemap_${cc}_product_product.xml`],
+  isProduct: (u) => new RegExp(`^/${cc}_${cc}/[^/]+-\\d+\\.html$`).test(u.pathname), namesFrom: "primor-es", idOf: primorId, slug: primorSlug, parse: parsePrimor, minDelaySec: 6, ...extra,
+});
+
+/** parfumdreams adresi: /Marka/Damenduefte/Seri/Eau-de-Parfum-Spray/index_123.aspx */
+const DREAMS = /^\/([^/]+)\/(Damenduefte|Herrenduefte|Unisexduefte|Unisex-Duefte|Duefte)\/([^/]+)\/([^/]+)\/index_\d+\.aspx$/;
+const dreamsSlug = (u) => { const [, brand, dept, line, kind] = decodeURIComponent(u.pathname).match(DREAMS) ?? []; return brand ? `${brand}-${line}-${kind}-${dept === "Damenduefte" ? "mujer" : dept === "Herrenduefte" ? "hombre" : ""}` : ""; };
 
 export const EU_STORES = [
   { key: "primor-es", name: "Primor", country: "ES", origin: "https://www.primor.eu", sitemaps: ["https://www.primor.eu/media/sitemap_es_product.xml"], isProduct: (u) => /^\/es_es\/[^/]+-\d+\.html$/.test(u.pathname), slug: primorSlug, parse: parsePrimor, minDelaySec: 10 },
@@ -15,4 +26,11 @@ export const EU_STORES = [
     key: "pc-pt", name: "Perfumes & Companhia", country: "PT", origin: "https://www.perfumesecompanhia.pt", sitemaps: ["https://www.perfumesecompanhia.pt/sitemap_index.xml"], sitemapFilter: (u) => /-product\.xml$/.test(u),
     isProduct: (u) => /^\/pt\/[^/]+\/\d+M\.html$/.test(u.pathname), slug: pcSlug, gluedSex: true, parse: parsePerfumesCompanhia, minDelaySec: 10,
   },
+  primorAbroad("de"), primorAbroad("fr"), primorAbroad("it"),
+  {
+    key: "parfumdreams-de", name: "parfumdreams", country: "DE", origin: "https://www.parfumdreams.de", sitemaps: ["https://www.parfumdreams.de/Sitemaps/sitemap.de.xml"], sitemapFilter: (u) => /\/Articles\.de\d+\.xml$/.test(u),
+    isProduct: (u) => DREAMS.test(decodeURIComponent(u.pathname)), slug: dreamsSlug, parse: parseParfumdreams, minDelaySec: 6,
+  },
+  // Ürün sayfası yerine koleksiyon listesi okunur (sayfada 250 ürün): bütün mağaza her gece birkaç istekle biter.
+  { key: "allbeauty-gb", name: "allbeauty", country: "GB", origin: "https://www.allbeauty.com", listing: (n) => `https://www.allbeauty.com/collections/fragrance/products.json?limit=250&page=${n}`, parseList: (t) => parseShopifyList(t, "https://www.allbeauty.com", "GBP"), slug: (u) => u.pathname.split("/").pop(), minDelaySec: 6 },
 ];

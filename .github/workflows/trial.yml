@@ -1,4 +1,4 @@
-# GEÇİCİ: hangi parfümün Avrupa'da satışta olduğunu sayar. Yalnızca bu dalda, veritabanına yazmadan çalışır.
+# GEÇİCİ: yeni Avrupa mağazaları denemesi. Yalnızca bu dalda, veritabanına yazmadan çalışır.
 name: trial
 on:
   push:
@@ -9,18 +9,13 @@ concurrency:
   group: trial-eu
   cancel-in-progress: false
 jobs:
-  probe:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
-        with: { node-version: 24 }
-      - run: node scripts/trial/probe.mjs
   trial:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        store: ["primor-de", "primor-fr", "primor-it", "parfumdreams-de", "allbeauty-gb"]
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -29,4 +24,4 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - run: "true"
+      - run: node scripts/prices/eu-crawl.mjs ${{ matrix.store }} --dry --limit 5 --samples 40 --near 50

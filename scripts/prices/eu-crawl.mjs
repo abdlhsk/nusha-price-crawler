@@ -27,12 +27,16 @@ async function db(method, path, body, prefer) {
   if (!res.ok) throw new Error(`${method} ${path.split("?")[0]} başarısız: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
   return res;
 }
+const rank = new Map(); // çok aranan parfümün fiyatı önce okunur
 async function loadIndex() {
   const rows = [];
   for (let off = 0; ; off += 1000) {
-    const page = await (await db("GET", `perfumes?select=id,search_text,gender,brands(name)&order=id&limit=1000&offset=${off}`)).json();
+    const page = await (await db("GET", `perfumes?select=id,search_text,gender,search_count,popularity_composite,brands(name)&order=id&limit=1000&offset=${off}`)).json();
     rows.push(...page);
-    if (page.length < 1000) return buildSlugIndex(rows);
+    if (page.length < 1000) {
+      for (const p of rows) rank.set(p.id, (p.search_count ?? 0) * 1e6 + (p.popularity_composite ?? 0));
+      return buildSlugIndex(rows);
+    }
   }
 }
 
@@ -57,23 +61,46 @@ if (rob.status !== 200) { errors.push(`robots.txt HTTP ${rob.status}`); stopped 
 const robots = parseRobots(rob.status === 200 ? rob.text : ""), delay = Math.max(robots.crawlDelaySec ?? 0, store.minDelaySec) * 1000;
 
 // 1) Haftalık liste: site haritasındaki ürün adresleri. Eşleştirme her gece güncel kurallarla ve parfüm listesiyle yeniden yapılır.
-if (!stopped && Date.now() - state.listAt > LIST_MAX_AGE_DAYS * 864e5) {
-  const queue = [...store.sitemaps], urls = new Set(); let complete = true;
-  while (queue.length && !stopped) {
+async function readSitemaps(s, rb) {
+  const queue = [...s.sitemaps], urls = new Set();
+  while (queue.length) {
     const u = queue.shift();
-    if (!robots.allowed(u)) { errors.push("site haritası robots.txt'te kapalı"); complete = false; continue; }
+    if (!rb.allowed(u)) { errors.push("site haritası robots.txt'te kapalı"); return null; }
     const r = await fetcher.get(u, delay);
-    if (block(r, "site haritası")) break;
-    if (r.status !== 200) { errors.push(`site haritası: HTTP ${r.status}`); complete = false; continue; }
+    if (block(r, "site haritası")) return null;
+    if (r.status !== 200) { errors.push(`site haritası: HTTP ${r.status}`); return null; }
     const sm = parseSitemap(r.text);
-    if (sm.isIndex) queue.push(...sm.locs.filter((x) => !store.sitemapFilter || store.sitemapFilter(x)));
-    else for (const x of sm.locs) if (store.isProduct(new URL(x)) && robots.allowed(x)) urls.add(x);
+    if (sm.isIndex) queue.push(...sm.locs.filter((x) => !s.sitemapFilter || s.sitemapFilter(x)));
+    else for (const x of sm.locs) if (s.isProduct(new URL(x)) && rb.allowed(x)) urls.add(x);
   }
-  if (!stopped && complete && urls.size) { state.urls = [...urls]; state.listAt = Date.now(); }
+  return urls.size ? [...urls] : null;
 }
+const names = EU_STORES.find((s) => s.key === store.namesFrom); // adları başka ülkedeki sitesinden alınan mağaza (Primor)
+if (!stopped && !store.listing && (Date.now() - state.listAt > LIST_MAX_AGE_DAYS * 864e5 || (names && !state.names))) {
+  const urls = await readSitemaps(store, robots);
+  let byId = null;
+  if (urls && names) {
+    const rn = await fetcher.get(`${names.origin}/robots.txt`, delay), from = rn.status === 200 ? await readSitemaps(names, parseRobots(rn.text)) : null, have = new Set(urls.map(store.idOf));
+    if (from) byId = Object.fromEntries(from.map((u) => [store.idOf(u), u]).filter(([id]) => have.has(id)));
+  }
+  if (urls && (!names || byId)) { state.urls = urls; state.listAt = Date.now(); if (byId) state.names = byId; }
+}
+// Liste sayfasından okunan mağaza (Shopify): her gece baştan sona, ürün sayfası açılmaz.
+const listed = new Map();
+for (let n = 1; !stopped && store.listing && n <= 60; n++) {
+  if (!robots.allowed(store.listing(n))) { errors.push("liste sayfası robots.txt'te kapalı"); stopped = true; break; }
+  const r = await fetcher.get(store.listing(n), delay);
+  if (block(r, "liste sayfası")) break;
+  if (r.status !== 200) { errors.push(`liste sayfası ${n}: HTTP ${r.status}`); break; }
+  const items = store.parseList(r.text);
+  for (const x of items) listed.set(x.url, x);
+  if (items.length < 250) break;
+}
+if (store.listing) state.urls = [...listed.keys()];
+const matchOf = (index, url) => { if (!names) return matchEuUrl(index, store, url); const u = state.names?.[store.idOf(url)]; return u ? matchEuUrl(index, names, u) : { perfume_id: null, reason: "İspanya'da yok" }; };
 const index = stopped ? [] : await loadIndex();
 const textOf = (id) => (index.all ?? index).find((p) => p.id === id).text;
-const matches = stopped ? [] : resolveExtraits(state.urls.map((url) => ({ url, ...matchEuUrl(index, store, url) })));
+const matches = stopped ? [] : resolveExtraits(state.urls.map((url) => ({ url, ...matchOf(index, url) })));
 const wanted = matches.filter((m) => m.perfume_id);
 log(`${store.name} ${store.country}: haritada ${state.urls.length} ürün, parfüm ${matches.filter((m) => m.slug).length}, eşleşen ${wanted.length} adres (${new Set(wanted.map((m) => m.perfume_id)).size} parfüm), bekleme ${delay / 1000} sn`);
 // Listeden düşen adreslerin sıra kaydı da silinir.
@@ -81,8 +108,8 @@ const live = new Set(wanted.map((m) => m.url));
 if (live.size) for (const u of Object.keys(state.last)) if (!live.has(u)) delete state.last[u];
 
 // 2) Gecenin dilimi: hiç okunmamışlar önce, sonra en eskiler.
-const size = Math.min(UNREAD ? wanted.filter((m) => !state.last[m.url]).length : Math.ceil(wanted.length / CYCLE_NIGHTS), Math.floor((MAX_HOURS * 3600) / (delay / 1000 + 1)), LIMIT);
-const slice = [...wanted].sort((a, b) => (state.last[a.url] ?? 0) - (state.last[b.url] ?? 0)).slice(0, size);
+const size = store.listing ? wanted.length : Math.min(UNREAD ? wanted.filter((m) => !state.last[m.url]).length : Math.ceil(wanted.length / CYCLE_NIGHTS), Math.floor((MAX_HOURS * 3600) / (delay / 1000 + 1)), LIMIT);
+const slice = [...wanted].sort((a, b) => (state.last[a.url] ?? 0) - (state.last[b.url] ?? 0) || (rank.get(b.perfume_id) ?? 0) - (rank.get(a.perfume_id) ?? 0)).slice(0, size);
 let batch = [];
 async function flush() {
   if (!batch.length) return;
@@ -93,13 +120,13 @@ async function flush() {
 const sample = [];
 let notPerfume = 0, empty = 0, gone = 0, sold = 0, sized = 0;
 for (const m of stopped ? [] : slice) {
-  const r = await fetcher.get(m.url, delay);
+  const r = store.listing ? { status: 200 } : await fetcher.get(m.url, delay);
   pages++;
   if (block(r, "ürün sayfası")) break;
   state.last[m.url] = Date.now();
   if (r.status === 404 || r.status === 410) { gone++; if (WRITE) await db("PATCH", `store_offers?store_id=eq.${storeId}&product_url=eq.${encodeURIComponent(m.url)}`, { in_stock: false }, "return=minimal"); continue; }
   if (r.status !== 200) { errors.push(`ürün sayfası: HTTP ${r.status}`); if (errors.length >= 10) { stopped = true; break; } continue; }
-  const rows = store.parse(r.text, m.url);
+  const rows = store.listing ? listed.get(m.url).rows : store.parse(r.text, m.url);
   if (rows === null) { notPerfume++; continue; }
   if (!rows.length) { empty++; continue; }
   okRows += rows.length; sold += rows.filter((x) => !x.in_stock).length; sized += rows.filter((x) => x.size_ml).length;

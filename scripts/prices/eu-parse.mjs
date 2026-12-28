@@ -11,7 +11,7 @@ const gtinOf = (v) => (/^\d{8,14}$/.test(String(v ?? "")) ? String(v) : null);
 export function parsePrimor(html, url) {
   const p = jsonLdProducts(html).find((x) => list(x.offers).length);
   if (!p) return [];
-  if (p.category && !/perfume/i.test(p.category)) return null;
+  if (p.category && !/perfume|parf[uü]m|profum|d[uü]ft/i.test(p.category)) return null;
   const sizes = new Map(), gtins = new Map();
   for (const m of html.matchAll(/#variant-([\w-]+)","gs1:productName":"[^"]*","gs1:netContent":\{[^}]*?"gs1:value":([\d.]+),"gs1:unitCode":"MLT"\}(?:,"gs1:gtin":"(\d+)")?/g)) {
     sizes.set(m[1], Number(m[2]));
@@ -41,4 +41,26 @@ export function parsePerfumesCompanhia(html, url) {
     product_url: url, external_id: sku, gtin: gtinOf(p.gtin13), title_raw: `${unescapeHtml(p.brand?.name)} ${unescapeHtml(p.name)}`.trim(),
     size_ml: size ? Number(size.replace(",", ".")) : sizeFromText(p.name), price, currency: o.priceCurrency ?? "EUR", in_stock: inStock(o.availability),
   })];
+}
+
+/** parfumdreams: ürün kaydında (ProductGroup) her boy ayrı satır; boy "50 ml" yazar. Şişe olmayan boylar (adet, set) alınmaz. */
+export function parseParfumdreams(html, url) {
+  const groups = [...html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)].flatMap(([, t]) => { try { return list(JSON.parse(t)); } catch { return []; } }).filter((x) => x["@type"] === "ProductGroup" || x["@type"] === "Product");
+  return groups.flatMap((g) => list(g.hasVariant ?? g)).flatMap((v) => {
+    const o = list(v.offers)[0], price = parsePrice(o?.price), size = String(v.size ?? o?.size ?? "").match(/^\s*(\d+(?:[.,]\d+)?)\s*ml\s*$/i)?.[1];
+    if (!v.productID || !(price > 0) || !size) return [];
+    return [row({ product_url: url, external_id: String(v.productID), gtin: gtinOf(v.gtin13), title_raw: unescapeHtml(v.name), size_ml: Number(size.replace(",", ".")), price, currency: o.priceCurrency ?? "EUR", in_stock: inStock(o.availability) })];
+  });
+}
+
+/** allbeauty (Shopify): koleksiyonun ürün listesi. Her ürün: {url, rows}; boy başlıkta ("100ml") ya da seçenek adında yazar. */
+export function parseShopifyList(text, origin, currency) {
+  return JSON.parse(text).products.map((p) => ({
+    url: `${origin}/products/${p.handle}`,
+    name: `${p.vendor} ${p.title}`,
+    rows: p.variants.flatMap((v) => {
+      const price = parsePrice(v.price);
+      return price > 0 ? [row({ product_url: `${origin}/products/${p.handle}`, external_id: String(v.id), title_raw: p.title.toLowerCase().startsWith(p.vendor.toLowerCase()) ? p.title : `${p.vendor} ${p.title}`, size_ml: sizeFromText(v.title, p.title), price, currency, in_stock: v.available === true })] : [];
+    }),
+  }));
 }
