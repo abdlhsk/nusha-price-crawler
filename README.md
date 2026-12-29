@@ -19,6 +19,10 @@ Nightly price and stock crawler for a few Turkish perfume shops. It runs in GitH
 
 `node scripts/prices/eu-crawl.mjs <key> --dry` reads a small sample and writes nothing.
 
+## Price lists from affiliate networks (Noon SA, AE)
+
+`feed-prices.yml` runs every day at 02:30 UTC. `scripts/prices/feed-import.mjs` downloads the product list that the shop publishes to its affiliate partners, matches it to our perfume list and keeps the cheapest in-stock offer per perfume and size. noon.com itself is not crawled. The list addresses are secrets (`NOON_FEED_SA`, `NOON_FEED_AE`); without them the job does nothing. A manual run writes nothing unless `write` is ticked.
+
 ## Secrets
 
 Set these in the repository's Actions secrets:

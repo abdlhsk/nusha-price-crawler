@@ -1,0 +1,36 @@
+# Ortaklık listesinden gelen fiyatlar (noon Suudi Arabistan ve BAE): her gün 02:30 UTC. Depo herkese açık: loglara yalnızca sayılar yazılır.
+# NOON_FEED_SA ve NOON_FEED_AE secret'ları yoksa iş hiçbir şey yapmadan biter. Elle çalıştırmada varsayılan denemedir (veritabanına yazmaz).
+name: feed-prices
+on:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+    inputs:
+      write:
+        description: "Veritabanına yaz (kapalıysa yalnızca sayar)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        store: [noon-sa, noon-ae]
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      NOON_FEED_SA: ${{ secrets.NOON_FEED_SA }}
+      NOON_FEED_AE: ${{ secrets.NOON_FEED_AE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/prices/feed-import.mjs ${{ matrix.store }} ${{ (github.event_name == 'schedule' || inputs.write) && '--write-db' || '--dry' }}
