@@ -1,0 +1,30 @@
+# Kodlu markaların kendi mağazaları (Loris, Frederic Patric): her gece 02:00 UTC (05:00 Türkiye). Yalnızca liste sayfaları okunur:
+# Loris'te birkaç, Frederic Patric'te yaklaşık 18 istek, istekler arası 10 sn. Depo herkese açık: loglara yalnızca sayılar yazılır.
+name: kodlu-deneme
+on:
+  push:
+    branches: [claude/kodlu-deneme]
+permissions:
+  contents: read
+jobs:
+  kodlu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: kodlu-${{ matrix.store }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [loris, frederic-patric]
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/kodlu/kodlu.mjs ${{ matrix.store }}
