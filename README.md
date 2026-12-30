@@ -19,6 +19,12 @@ Nightly price and stock crawler for a few Turkish perfume shops. It runs in GitH
 
 `node scripts/prices/eu-crawl.mjs <key> --dry` reads a small sample and writes nothing.
 
+## Turkish coded brands (Loris, Frederic Patric)
+
+`kodlu.yml` runs separately every night at 02:00 UTC. `scripts/kodlu/kodlu.mjs` reads the brands' own shops: Loris' public collection lists and Frederic Patric's perfume list pages (one request every 10 seconds, robots.txt first, stops on any HTTP error). Products are matched by code; Frederic Patric reuses a code for a women's and a men's perfume, so the gender must match too. Trial sizes, sets and multi-packs are skipped. Nothing is written when far fewer perfumes match than expected or most products look sold out. MAD, Muscent and Bargello are not read: their terms do not allow it without permission.
+
+`node scripts/kodlu/kodlu.mjs <key> --add-store` adds the shop's row once, by hand.
+
 ## Secrets
 
 Set these in the repository's Actions secrets:
