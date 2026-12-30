@@ -33,7 +33,7 @@ export function parseLoris(text, origin) {
     const code = codeOf(p.title);
     return [{ external_id: String(p.id), product_url: `${origin}/products/${p.handle}`, title_raw: p.title.trim(), size_ml, price, in_stock: v.available === true, key: code ?? plainName(p.title) }];
   });
-  return { count: products.length, total: null, rows };
+  return { ids: products.map((p) => String(p.id)), rows };
 }
 export const lorisKey = (p) => codeOf(p.code ?? p.name) ?? plainName(p.code ?? p.name);
 
@@ -58,12 +58,12 @@ export function parseFredericPatric(html, origin) {
     const s = b.path.match(/^\/frederic-patric-([a-z])-(\d{1,2})-(\d+)-ml-(kadin|erkek)-parfumu(?:-\d+)?$/);
     seen.set(b.path, s && { external_id: b.path.slice(1), product_url: origin + b.path, title_raw: `Frederic Patric ${s[1].toUpperCase()}-${s[2]} ${s[3]} ML ${s[4] === "kadin" ? "Kadın" : "Erkek"} Parfümü`, size_ml: Number(s[3]), price: Math.min(...prices), in_stock: !/t[üu]kendi/i.test(text), key: `${s[1].toUpperCase()}-${s[2]} ${s[4]}` });
   });
-  return { count: seen.size, total: Number(body.replace(/<[^>]*>/g, " ").match(/(\d+)\s*Ürün\b/)?.[1] ?? 0), rows: [...seen.values()].filter(Boolean) };
+  return { ids: [...seen.keys()], rows: [...seen.values()].filter(Boolean) };
 }
 
 export const STORES = {
-  loris: { name: "Loris", brand: "loris", origin: "https://lorisparfum.com", lists: ["frequence", "kreasyon", "niche"].map((c) => (n) => `/collections/${c}/products.json?limit=250&page=${n}`), parse: parseLoris, keyOf: lorisKey, minMatched: 150 },
-  "frederic-patric": { name: "Frederic Patric", brand: "frederic-patric", origin: "https://www.fredericpatric.com", lists: [(n) => `/parfum?sayfa=${n}`], parse: parseFredericPatric, keyOf: fpKey, minMatched: 35 },
+  loris: { name: "Loris", brand: "loris", origin: "https://lorisparfum.com", lists: ["frequence", "kreasyon", "niche"].map((c) => (n) => `/collections/${c}/products.json?limit=250&page=${n}`), parse: parseLoris, keyOf: lorisKey, pageSize: 250, minProducts: 300, minMatched: 150 },
+  "frederic-patric": { name: "Frederic Patric", brand: "frederic-patric", origin: "https://www.fredericpatric.com", lists: [(n) => `/parfum?sayfa=${n}`], parse: parseFredericPatric, keyOf: fpKey, pageSize: 24, minProducts: 330, minMatched: 35 },
 };
 
 /** Ürünler → parfüme bağlı satırlar. Bizde aynı anahtarı taşıyan iki parfüm varsa ikisi de bağlanmaz. */
@@ -73,23 +73,28 @@ export function toRows(items, perfumes, keyOf) {
   return items.flatMap(({ key, ...x }) => (byKey.get(key) ? [{ ...x, currency: "TRY", perfume_id: byKey.get(key), match_method: "exact", match_score: 1 }] : []));
 }
 
-/** Bütün listeleri okur; fetchText test için değiştirilebilir. complete: her liste sonuna kadar okundu. */
+/**
+ * Bütün listeleri okur; fetchText test için değiştirilebilir. Liste, sayfa boyundan az ya da yeni ürün getirmeyen sayfada biter
+ * (sayfadaki "… Ürün" yazısına güvenilmez: Frederic Patric'te sepetin sayısı da öyle yazıyor).
+ * complete: listeler sonuna kadar okundu ve ürün sayısı beklenenden az değil; ancak o zaman görülmeyen ürün satıştan düşer.
+ */
 export async function readStore(store, fetchText) {
   const robots = parseRobots(await fetchText(`${store.origin}/robots.txt`));
-  const all = new Map(); let complete = true;
+  const all = new Map(), seen = new Set(); let complete = true;
   for (const list of store.lists) {
-    let seen = 0;
     for (let n = 1; ; n++) {
       const url = store.origin + list(n);
       if (!robots.allowed(url)) throw new Error("robots.txt izin vermiyor, okunmadı.");
       if (n > MAX_PAGES) { complete = false; break; }
-      const { count, total, rows } = store.parse(await fetchText(url), store.origin);
-      if (n === 1 && !count) { complete = false; break; } // bir koleksiyon kalkarsa diğerleri yine okunur
-      seen += count;
+      const { ids, rows } = store.parse(await fetchText(url), store.origin);
+      if (n === 1 && !ids.length) complete = false; // bir koleksiyon kalkarsa diğerleri yine okunur
+      const fresh = ids.filter((id) => !seen.has(id));
+      for (const id of ids) seen.add(id);
       for (const r of rows) all.set(r.external_id, r);
-      if (total !== null ? seen >= total || !count : count < 250) { if (total !== null && seen < total * 0.95) complete = false; break; }
+      if (ids.length < store.pageSize || (n > 1 && !fresh.length)) break;
     }
   }
+  if (seen.size < store.minProducts) complete = false;
   const items = [...all.values()];
   if (!items.length) throw new Error("ürün okunamadı, sayfanın yapısı değişmiş olabilir.");
   if (items.filter((x) => !x.in_stock).length > items.length * 0.6) throw new Error("ürünlerin çoğu tükendi görünüyor, okuma şüpheli; yazılmadı.");

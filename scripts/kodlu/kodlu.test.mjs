@@ -19,8 +19,8 @@ const loris = [
 const ours = ["E-13", "K-9", "U-14", "K-201", "WILD HORSE", "NICHE VESPARA", "ISTANBUL NIGHT", "LORIS LEATHER", "E-1", "NEXUS", "K-450"].map((c, i) => perfume(i + 1, c));
 
 test("Loris: tek şişeler kodla ya da adla bağlanır; set, ikili paket, krem ve 10 ml deneme boyu alınmaz", () => {
-  const { rows, count } = parseLoris(JSON.stringify({ products: loris }), L.origin);
-  assert.equal(count, loris.length);
+  const { rows, ids } = parseLoris(JSON.stringify({ products: loris }), L.origin);
+  assert.equal(ids.length, loris.length);
   assert.deepEqual(toRows(rows, ours, L.keyOf).map((r) => [r.perfume_id, r.size_ml, r.price, r.in_stock]), [[1, 50, 599.9, true], [2, 50, 350, true], [3, 50, 599.9, true], [5, 50, 890, false], [6, 70, 2250, true], [7, 100, 1249, true], [8, 100, 1249, true]]);
 });
 test("kod yazımları", () => {
@@ -37,8 +37,8 @@ const fp = fpPage(7,
   card("frederic-patric-s1-f1-50-ml-2li-kadin-parfumu", "Frederic Patric S1-F1 50 ML 2Li Kadın Parfümü", "1.199,90", "1.599,90"));
 
 test("Frederic Patric: kadın ve erkek aynı koddaysa cinsiyeti tutan ürün bağlanır, ikili paket alınmaz", () => {
-  const { rows, count, total } = parseFredericPatric(fp, F.origin);
-  assert.deepEqual([count, total], [7, 7]);
+  const { rows, ids } = parseFredericPatric(fp, F.origin);
+  assert.equal(ids.length, 7);
   const p = ["A-5", "A-6", "L-1", "T-3", "S-1"].map((c, i) => perfume(i + 1, c));
   assert.deepEqual(toRows(rows, p, F.keyOf).map((r) => [r.perfume_id, r.size_ml, r.price, r.in_stock]), [[1, 50, 599.9, true], [2, 50, 599.9, false], [2, 100, 899.9, true], [4, 50, 599.9, true]]);
 });
@@ -47,8 +47,15 @@ const robots = "User-agent: *\nDisallow: /cart\nDisallow: *?filtre=";
 test("sayfalar sonuna kadar okunur; robots kapalıysa, yapı bozuksa ya da çoğu tükenmiş görünüyorsa durur", async () => {
   const urls = [];
   const ok = await readStore(L, async (u) => { urls.push(u); return u.endsWith("robots.txt") ? robots : JSON.stringify({ products: u.includes("frequence") && u.endsWith("page=1") ? [...Array(250)].map((_, i) => ({ ...loris[0], id: 1000 + i })) : loris.slice(0, 4) }); });
-  assert.equal(ok.complete, true); assert.equal(ok.items.length, 253); assert.equal(urls.length, 5);
-  assert.equal((await readStore(F, async (u) => (u.endsWith("robots.txt") ? robots : fp))).complete, true);
+  assert.equal(ok.complete, false); assert.equal(ok.items.length, 253); // 300'den az ürün: tam tur sayılmaz assert.equal(urls.length, 5);
+  // Sepetteki "0 Ürün" yazısı okumayı ilk sayfada bitirmez; sayfa boyundan az ürün gelince biter.
+  const fpUrls = [], letters = "abcdefghijklmnop";
+  const fpRead = await readStore(F, async (u) => {
+    fpUrls.push(u); if (u.endsWith("robots.txt")) return robots;
+    const n = Number(u.match(/sayfa=(\d+)/)[1]);
+    return fpPage(0, ...[...Array(n < 16 ? 24 : 5)].map((_, i) => card(`frederic-patric-${letters[n - 1]}-${i + 1}-50-ml-kadin-parfumu-${n * 100 + i}`, "x", "599,90", "899,90")));
+  });
+  assert.deepEqual([fpRead.items.length, fpRead.complete, fpUrls.length], [365, true, 17]);
   await assert.rejects(readStore(F, async (u) => (u.endsWith("robots.txt") ? "User-agent: *\nDisallow: /parfum" : fp)), /izin vermiyor/);
   await assert.rejects(readStore(F, async (u) => (u.endsWith("robots.txt") ? robots : "<html></html>")), /yapısı/);
   await assert.rejects(readStore(F, async (u) => (u.endsWith("robots.txt") ? robots : fp.replace(/<div class="item">/g, "$&").replaceAll("&#8378;", "Tükendi &#8378;"))), /şüpheli/);
