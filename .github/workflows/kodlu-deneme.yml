@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        store: [frederic-patric]
+        store: [loris, frederic-patric]
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -27,4 +27,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node scripts/kodlu/kodlu.mjs ${{ matrix.store }}
+      - run: node scripts/kodlu/kodlu.mjs ${{ matrix.store }} --add-store
+      - run: node scripts/kodlu/kodlu.mjs ${{ matrix.store }} --write-db
