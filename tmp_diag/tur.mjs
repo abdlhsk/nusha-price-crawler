@@ -24,24 +24,16 @@ for (const s of stores) {
   for (const r of rows) offers.push({ ...r, t: typeOf(r), store: s.name, kind: s.kind, cc });
   if (rows.length) { const c = { EDP: 0, EDT: 0, EDC: 0, yok: 0 }; for (const r of rows) c[typeOf(r) ?? "yok"]++; console.log(`MAGAZA ${s.id} ${s.name} ${cc} ${s.kind}: satır ${rows.length} ${JSON.stringify(c)}`); }
 }
+
 const byP = Map.groupBy(offers, (o) => o.perfume_id);
-console.log(`PARFUM ${perfumes.length}, türü yazan ${idx.filter(stated).length}, fiyatlı ${byP.size}`);
-// Türü yazan parfümde başka türün teklifi
-const typedBad = []; for (const [id, os] of byP) { const p = byId.get(id), t = stated(p); if (!t) continue; const bad = os.filter((o) => o.t && o.t !== t); if (bad.length) typedBad.push([p, t, os, bad]); }
-console.log(`TURLU: fiyatlı ${[...byP.keys()].filter((i) => stated(byId.get(i))).length}, başka türden teklifi olan ${typedBad.length}`);
-for (const [p, t, os, bad] of typedBad) console.log(`T|${p.id}|${p.text}|${t}|${lines(os)}`);
-function lines(os) { const m = new Map(); for (const o of os) { const k = `${o.cc}:${o.kind === "dekant" ? "d:" : ""}${o.store}`; (m.get(k) ?? m.set(k, new Set()).get(k)).add(o.t ?? "?"); } return [...m].map(([k, v]) => `${k}=${[...v].sort().join("/")}`).join(";"); }
-// Türü yazmayan parfümler: listedeki kardeşi, teklif türleri
-const un = [...byP].filter(([id]) => !stated(byId.get(id))).map(([id, os]) => ({ p: byId.get(id), os, types: new Set(os.map((o) => o.t).filter(Boolean)), sib: sibs(byId.get(id)) }));
-console.log(`TURSUZ: fiyatlı ${un.length}; teklif türü yok ${un.filter((u) => !u.types.size).length}, tek tür ${un.filter((u) => u.types.size === 1).length}, birden çok ${un.filter((u) => u.types.size > 1).length}; kardeşinin türünden teklifi olan ${un.filter((u) => [...u.types].some((t) => u.sib.has(t))).length}`);
-// Ana veri: benzerler listesinde aynı adın türlü kardeşi geçiyor mu
-const need = un.filter((u) => u.types.size), srcs = new Map();
-for (let i = 0; i < need.length; i += 60) for (const r of await get(`perfume_source?select=perfume_id,name,similar_perfumes&perfume_id=in.(${need.slice(i, i + 60).map((u) => u.p.id)})`)) srcs.set(r.perfume_id, r);
-const one = [...srcs.values()][0]; console.log("ORNEK", JSON.stringify(one?.similar_perfumes).slice(0, 300));
-for (const u of need) {
-  const s = JSON.stringify(srcs.get(u.p.id)?.similar_perfumes ?? ""), names = [...new Set([...s.matchAll(/"([^"]{3,120})"/g)].map((m) => m[1]).filter((n) => TYPES.some(([, re]) => re.test(n))))];
-  const brand = new Set(buildSlugIndex([{ id: 1, search_text: raw.get(u.p.id).brands.name }]).all[0].req);
-  const own = new Set(u.p.req.filter((t) => !brand.has(t)));
-  const near = names.filter((n) => { const q = buildSlugIndex([{ id: 1, search_text: n }]).all[0].req.filter((t) => !brand.has(t)); return q.length === own.size && q.every((t) => own.has(t)); });
-  console.log(`U|${u.p.id}|${u.p.text}|${[...u.types].sort().join("/")}|${[...u.sib].join("/")}|${near.join(",")}|${lines(u.os)}`);
+// Kardeşi listede olan parfümde, kardeşin türündeki teklifler ve aynı mağazada kardeşin kendi teklifi
+for (const [id, os] of byP) {
+  const p = byId.get(id); if (!p) continue;
+  const mine = stated(p), same = groups.get(keyOf(p)).filter((x) => x.id !== id && x.gender === p.gender && stated(x));
+  for (const o of os) {
+    if (!o.t || o.t === mine) continue;
+    const sib = same.find((x) => stated(x) === o.t); if (!sib) continue;
+    const has = (byP.get(sib.id) ?? []).some((x) => x.store === o.store && x.cc === o.cc);
+    console.log(`K|${p.text}|→ ${sib.text} (${sib.id})|${o.cc} ${o.store}|${o.title_raw}|${o.product_url.split("/").slice(3).join("/").slice(0, 90)}|${o.size_ml}|${o.price}|kardeşte bu mağaza ${has ? "var" : "yok"}`);
+  }
 }
