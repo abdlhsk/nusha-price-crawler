@@ -17,3 +17,4 @@ for (const k of ["primor-es", "primor-pt", "pc-pt", "primor-de", "primor-fr", "p
   console.log(`\n${k}: eşleşen ${ms.length}, yeni ${neu.length} ${JSON.stringify(c)}, yeni parfüm ${new Set(neu.map((m) => m.perfume_id).filter((i) => !had.has(i))).size}, ${Date.now() - t0} ms`);
   for (const m of neu) console.log("  ", kind(m), "|", decodeURIComponent(m.url.split("/").slice(k.startsWith("parfumd") ? 3 : -1).join("/")).replace(".html", ""), "→", by.get(m.perfume_id).text, "|", by.get(m.perfume_id).gender, had.has(m.perfume_id) ? "" : "YENİ");
 }
+// 2

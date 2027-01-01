@@ -1,5 +1,5 @@
 name: tmp-diag
-on: { push: { branches: [claude/project-thread-g1qoot], paths: [tmp_diag/**] } }
+on: { push: { branches: [claude/project-thread-g1qoot], paths: [tmp_diag/**, scripts/prices/**] } }
 permissions: { contents: read }
 jobs:
   diag:
