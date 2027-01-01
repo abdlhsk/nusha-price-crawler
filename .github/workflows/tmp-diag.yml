@@ -28,4 +28,10 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: scripts/prices/state, key: eu-prices-v1-primor-it-none, restore-keys: eu-prices-v1-primor-it- }
       - run: mkdir -p state && cp -n scripts/prices/state/*.json state/ 2>/dev/null; ls -la state
+      - uses: actions/cache/restore@v4
+        with: { path: scripts/prices/state, key: eu-prices-v1-pc-pt-none, restore-keys: eu-prices-v1-pc-pt- }
+      - run: mkdir -p state && cp -n scripts/prices/state/*.json state/ 2>/dev/null; ls -la state
+      - uses: actions/cache/restore@v4
+        with: { path: scripts/prices/state, key: eu-prices-v1-parfumdreams-de-none, restore-keys: eu-prices-v1-parfumdreams-de- }
+      - run: mkdir -p state && cp -n scripts/prices/state/*.json state/ 2>/dev/null; ls -la state
       - run: node tmp_diag/diag.mjs

@@ -10,13 +10,17 @@ const REPAIR = [[/(^|-)extr-me(?=-|$)/g, "$1extreme"], [/(^|-)loc-o(?=-|$)/g, "$
 const NOT_PERFUME = /(^|-)(desodorantes?|desodorizantes?|deodorant|deo|antitranspirante|after-?shave|bals?amo|locion|locao|lotion|gel|ducha|duche|shower|crema|creme|cream|corporal|corpo|cuerpo|leche|leite|estuches?|estojos?|coffrets?|cofres?|conjuntos?|set|sets|pack|packs|neceser|kit|duo|hair|cabello|cabelo|capilar|mist|bruma|jabon|jabones|sabonetes?|soap|vela|velas|candle|mikado|difusor|ambientador|limpiador|limpador|serum|sero|recargas?|refil|refill|champu|condicionador|acondicionador|mascara|mascarilla|ampola|ampolla|champo|shampoo|labial|lip|batom|maquillaje|maquilhagem|esmalte|unas|unhas|tester|probador|muestra|amostra|miniaturas?|mini|talco|polvo|po|aceite|oil|oleo|afeitado|barbear|barba|facial|rostro|rosto|manos|maos|calendario|regalo|presente|roll-on|stick|coche|carro|textil|roupa|ropa|body|deodorante|lozione|corpo|bagnoschiuma|doccia|sapone|crema|cremes?|capelli|viso|labbra|mani|cofanetto|cofanetti|confezione|ricarica|candela|dopobarba|duschgel|dusch|seifen?|seife|korper|haar|haare|hande|gesicht|lippen|lippenstift|geschenkset|nachladen|nachfullen|nachfullpackung|kerze|rasier\w*|corps|savon|douche|cheveux|visage|mains|levres|recharge|bougie|rasage|apres-rasage|reinigung)(-|$)/;
 const PERFUME = /(^|-)(edp|edt|edc|eau-de-(?:parfum|toilette|cologne)|eau-(?:fraiche|intense|legere)|perfumes?|parfum|extrait|extracto|cologne|colonia|agua-de-(?:perfume|colonia|toilette)|elixir)(-|$)/;
 
+/** "Ella" yalnız başına adın parçası olabilir ("Solo Loewe Ella"); "para ella" cinsiyettir. */
+const BARE_ELLA = /(?<=-)(?<!(?:^|-)(?:para|de)-)ella(?=-|$)/;
+
 const safeDecode = (t) => { try { return decodeURIComponent(t); } catch { return t; } }; // başlıkta tek başına "%" olabilir
 
 /** "…-perfume-de-mujer" → "…-kadin"; "agua de colonia" → "edc". Parfüm değilse null. */
-export function euSlug(raw) {
+export function euSlug(raw, { untyped = false, keepElla = false } = {}) {
   let s = safeDecode(raw).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   for (const [from, to] of REPAIR) s = s.replace(from, to);
-  if (NOT_PERFUME.test(s) || !PERFUME.test(s)) return null;
+  if (NOT_PERFUME.test(s) || (!untyped && !PERFUME.test(s))) return null;
+  if (keepElla) s = s.replace(BARE_ELLA, "ellaname");
   s = s.replace(/(^|-)(edicion|edicao|edition|ed)-(limitada|limitee|limited|coleccionista|coleccionador|colecionador|especial)(?=-|$)/g, "$1limited-edition")
     .replace(/(^|-)(?:agua|eau)-de-colonia(?=-|$)|(^|-)colonia(?=-|$)/g, "$1$2edc").replace(/(^|-)agua-de-(perfume|parfum)(?=-|$)/g, "$1edp").replace(/(^|-)agua-de-toilette(?=-|$)/g, "$1edt")
     .replace(/(^|-)(?:perfumes?-)?(?:para-|de-|para-o-|para-a-)?(?:mujer|mulher|ella|ela|senora|senhora|feminino|femenino)(?=-|$)/g, "$1kadin")
@@ -30,7 +34,7 @@ export function euSlug(raw) {
   // Marka iki kez yazılmışsa biri atılır ("dior-dior-sauvage").
   s = s.replace(/^([a-z0-9]{3,}(?:-[a-z0-9]+)?)-\1(?=-)/, "$1");
   // Sondaki "perfume" ürün türüdür, konsantrasyon değil.
-  return s.replace(/(^|-)perfumes?(?=-(?:kadin|erkek)|$)/g, "$1").replace(/-{2,}/g, "-").replace(/^-|-$/g, "");
+  return s.replace("ellaname", "ella").replace(/(^|-)perfumes?(?=-(?:kadin|erkek)|$)/g, "$1").replace(/-{2,}/g, "-").replace(/^-|-$/g, "");
 }
 
 /** Adı zaten ayrı bir sürüm olan parfümde sondaki "intense" konsantrasyondur: "1 Million Elixir … Parfum Intense". */
@@ -53,8 +57,37 @@ const SEX = { erkek: { other: "Kadın", names: ["for-men", "pour-homme", "homme"
 /** @returns {{perfume_id:number|null, match_method:string|null, match_score:number|null, reason?:string}} */
 export const matchEuUrl = (index, store, url) => matchEuName(index, store, store.slug(new URL(url)));
 
-/** Adresteki ya da başlıktaki adla eşleştirir. */
+/** Adresteki ya da başlıktaki adla eşleştirir; olmazsa mağazanın eksik ya da belirsiz yazdığı adlar yalnızca birebir tutarsa denenir. */
 export function matchEuName(index, store, name) {
+  const m = matchWritten(index, store, name);
+  return m.perfume_id ? m : (ellaName(index, name) ?? untypedName(index, name, m) ?? unsexedName(index, m) ?? m);
+}
+const exactIn = (index, slug) => { const m = matchBigStoreUrl(index, `https://x/${slug}`, { inPerfumeCategory: true }); return m.perfume_id && m.match_method === "exact" ? { slug, ...m } : null; };
+const inIndex = (index, id) => (index.all ?? index).find((p) => p.id === id);
+
+/** "loewe-solo-loewe-ella-edt": "ella" burada "kadın" değil, adın kendisi. */
+function ellaName(index, name) {
+  const slug = euSlug(name, { keepElla: true }), m = slug && /(^|-)ella(-|$)/.test(slug) ? exactIn(index, slug) : null;
+  return m && /(^|\s)ella(\s|$)/.test(inIndex(index, m.perfume_id).text) ? m : null;
+}
+/** "loewe-loewe-7": adreste ürün türü yazmıyor. Ad eksiksiz ve fazlasız tutmalı; parfüm olduğunu sayfanın bölümü söyler (untyped). */
+function untypedName(index, name, { reason }) {
+  if (reason !== "parfüm değil") return null;
+  const slug = euSlug(name, { untyped: true }), m = slug ? exactIn(index, slug) : null;
+  if (!m || inIndex(index, m.perfume_id).nameOnlyEmpty) return null;
+  const sex = slug.match(/(?:^|-)(erkek|kadin)(?=-|$)/)?.[1];
+  return sex && inIndex(index, m.perfume_id).gender === SEX[sex].other ? null : { ...m, untyped: true };
+}
+/** "loewe-esencia-eau-de-parfum" = bizde "Esencia pour Homme": adın tek cinsiyette sürümü varsa odur. Cinsiyeti sayfanın bölümü de doğrular (sex). */
+function unsexedName(index, { slug, reason }) {
+  if (!slug || !/^eşleşen parfüm yok/.test(reason ?? "")) return null;
+  const said = slug.match(/(?:^|-)(erkek|kadin)(?=-|$)/)?.[1], bare = slug.replace(/(^|-)(erkek|kadin)(?=-|$)/g, "").replace(/^-|-$/g, "");
+  const at = bare.search(/-(edp|edt|edc|eau-|parfum|extrait|elixir|cologne)(?=-|$|de-)/), put = (n) => (at < 0 ? `${bare}-${n}` : `${bare.slice(0, at)}-${n}${bare.slice(at)}`);
+  const found = Object.entries(SEX).flatMap(([sex, { names }]) => { const m = names.map((n) => exactIn(index, put(n))).find((x) => x && inIndex(index, x.perfume_id).gender !== SEX[sex].other); return m ? [{ ...m, sex }] : []; });
+  return found.length === 1 && (!said || said === found[0].sex) ? found[0] : null;
+}
+
+function matchWritten(index, store, name) {
   let slug = euSlug(name);
   if (!slug) return { perfume_id: null, match_method: null, match_score: null, reason: "parfüm değil" };
   const match = (s) => matchBigStoreUrl(index, `https://x/${s}`, { inPerfumeCategory: true });
