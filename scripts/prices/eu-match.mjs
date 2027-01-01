@@ -74,7 +74,8 @@ function ellaName(index, name) {
 function untypedName(index, name, { reason }) {
   if (reason !== "parfüm değil") return null;
   const slug = euSlug(name, { untyped: true }), all = index.all ?? index;
-  if (!slug) return null;
+  // Chanel'in duş ve vücut ürünleri parfüm bölümünde, parfümün adıyla ve türü yazılmadan duruyor ("Chance Eau Splendide", 400 ml).
+  if (!slug || /^chanel-/.test(slug)) return null;
   const keyOf = (t) => [...new Set(t.split(/[ -]/).filter((w) => w && w !== "erkek" && w !== "kadin"))].sort().join(" ");
   all.byName ??= Map.groupBy(all.filter((p) => !p.nameOnlyEmpty), (p) => keyOf(normalizeTr(p.text)));
   const sex = slug.match(/(?:^|-)(erkek|kadin)(?=-|$)/)?.[1], hits = (all.byName.get(keyOf(slug)) ?? []).filter((p) => !sex || p.gender !== SEX[sex].other);
@@ -143,6 +144,9 @@ export function titleAgrees(p, title) {
   const flat = (t) => normalizeTr(t).replace(/musk/g, "musc").replace(/ /g, ""), brand = new Set(normalizeTr(p.brand).split(" ")), text = flat(title);
   return normalizeTr(p.text).split(" ").every((t) => LOOSE.has(t) || brand.has(t) || /^(19|20)\d\d$/.test(t) || text.includes(flat(t)));
 }
+
+/** Türü hiçbir yerde yazmayan üründe boy da şişe boyu olmalı. */
+export const bottleSize = (ml) => ml > 0 && ml <= 200;
 
 const MEN_DEPT = /hombre|homem|herren|homme|uomo|masculin/i, WOMEN_DEPT = /mujer|mulher|damen|femme|donna|feminin/i;
 /** Adres ürün türünü ya da cinsiyetini yazmıyorsa mağazanın bölümü ("Perfumes > Perfumes de Hombre") doğrulamalıdır; bölüm bilinmiyorsa fiyat yazılmaz. */

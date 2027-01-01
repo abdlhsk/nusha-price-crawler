@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildSlugIndex } from "./lib.mjs";
-import { departmentAgrees, euSlug, matchEuName, matchEuUrl, notPerfumeTitle, titleAgrees } from "./eu-match.mjs";
+import { bottleSize, departmentAgrees, euSlug, matchEuName, matchEuUrl, notPerfumeTitle, titleAgrees } from "./eu-match.mjs";
 import { parseParfumdreams, parsePerfumesCompanhia, parsePrimor, parseShopifyList } from "./eu-parse.mjs";
 import { EU_STORES } from "./eu-stores.mjs";
 
@@ -99,12 +99,12 @@ test("Almanca, Fransızca, İtalyanca adresler", () => {
 });
 
 const L = buildSlugIndex([[1, "loewe solo loewe", "Loewe", "Erkek"], [2, "loewe solo loewe ella", "Loewe", "Kadın"], [3, "loewe loewe 7", "Loewe", "Erkek"], [4, "loewe loewe 7 cobalt", "Loewe", "Erkek"], [5, "loewe esencia pour homme", "Loewe", "Erkek"], [6, "loewe esencia pour homme eau de parfum", "Loewe", "Erkek"],
-  [7, "karl lagerfeld karl lagerfeld for her", "Karl Lagerfeld", "Kadın"], [8, "tom ford black orchid", "Tom Ford", "Kadın"], [9, "calvin klein eternity", "Calvin Klein", "Kadın"], [10, "calvin klein eternity for men", "Calvin Klein", "Erkek"]].map(([id, search_text, name, gender]) => ({ id, search_text, gender, brands: { name } })));
+  [7, "karl lagerfeld karl lagerfeld for her", "Karl Lagerfeld", "Kadın"], [8, "tom ford black orchid", "Tom Ford", "Kadın"], [9, "calvin klein eternity", "Calvin Klein", "Kadın"], [10, "calvin klein eternity for men", "Calvin Klein", "Erkek"], [11, "chanel chance eau splendide", "Chanel", "Kadın"]].map(([id, search_text, name, gender]) => ({ id, search_text, gender, brands: { name } })));
 const onL = (x) => matchEuUrl(L, es, `https://www.primor.eu/es_es/${x}.html`);
 test("Primor'un eksik ya da belirsiz yazdığı adlar", () => {
   for (const [x, id] of [["loewe-solo-loewe-edt-111390", 1], ["loewe-solo-loewe-ella-edt-111919", 2], ["loewe-solo-loewe-ella-edp-111921", 2], ["loewe-loewe-7-112448", 3], ["loewe-7-cobalt-edp-112439", 4], ["loewe-esencia-pour-homme-112450", 5], ["loewe-esencia-eau-de-parfum-112449", 6], ["tom-ford-black-orchid-112301", 8], ["calvin-klein-eternity-eau-de-toilette-1", 9],
     // ayrı ürünler, setler, yalnızca marka kalan ad
-    ["loewe-loewe-7-elixir-eau-de-parfum-pour-homme-114304", null], ["loewe-esencia-elixir-eau-de-parfum-112563", null], ["loewe-solo-loewe-ella-eau-de-parfum-estuche-de-regalo-144385", null], ["karl-lagerfeld-pour-homme-eau-de-toilette-90422", null], ["tom-ford-black-orchid-hydrating-emulsion-1", null], ["loewe-solo-loewe-para-ella-eau-de-toilette-1", null]]) assert.equal(onL(x).perfume_id, id, x);
+    ["loewe-loewe-7-elixir-eau-de-parfum-pour-homme-114304", null], ["loewe-esencia-elixir-eau-de-parfum-112563", null], ["loewe-solo-loewe-ella-eau-de-parfum-estuche-de-regalo-144385", null], ["karl-lagerfeld-pour-homme-eau-de-toilette-90422", null], ["tom-ford-black-orchid-hydrating-emulsion-1", null], ["loewe-solo-loewe-para-ella-eau-de-toilette-1", null], ["chanel-chance-eau-splendide-144696", null], ["chanel-chance-eau-splendide-eau-de-parfum-1", 11]]) assert.equal(onL(x).perfume_id, id, x);
 });
 test("türü ya da cinsiyeti yazmayan ad, mağazanın bölümü doğrulamazsa alınmaz", () => {
   const seven = onL("loewe-loewe-7-112448"), esencia = onL("loewe-esencia-eau-de-parfum-112449");
@@ -112,5 +112,6 @@ test("türü ya da cinsiyeti yazmayan ad, mağazanın bölümü doğrulamazsa al
   assert.equal(departmentAgrees(esencia, "Perfumes > Perfumes de Hombre"), true); assert.equal(departmentAgrees(esencia, "Perfumes > Perfumes de Mujer"), false); assert.equal(departmentAgrees(esencia, "Perfumes"), false);
   assert.equal(departmentAgrees(onL("loewe-solo-loewe-edt-111390"), undefined), true);
   const rows = parsePrimor(ld({ "@type": "Product", name: "Loewe 7", brand: { name: "Loewe" }, sku: "K", category: "Perfumes > Perfumes de Hombre", offers: [offer(undefined, 60)] }), "https://u");
+  assert.deepEqual([50, 200, 400, null].map(bottleSize), [true, true, false, false]);
   assert.equal(rows.department, "Perfumes > Perfumes de Hombre"); assert.equal("department" in rows[0], false);
 });

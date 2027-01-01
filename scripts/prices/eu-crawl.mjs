@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Fetcher, UA, buildSlugIndex, parseRobots, parseSitemap, resolveExtraits } from "./lib.mjs";
 import { EU_STORES } from "./eu-stores.mjs";
-import { departmentAgrees, matchEuName, matchEuUrl, notPerfumeTitle, titleAgrees } from "./eu-match.mjs";
+import { bottleSize, departmentAgrees, matchEuName, matchEuUrl, notPerfumeTitle, titleAgrees } from "./eu-match.mjs";
 
 const LIST_MAX_AGE_DAYS = 6.5, CYCLE_NIGHTS = 4, MAX_HOURS = 3, FLUSH_EVERY = 25;
 const args = process.argv.slice(2);
@@ -148,7 +148,7 @@ for (const m of stopped ? [] : slice) {
   if (page.untyped) { const t = matchEuName(index, store, rows[0].title_raw); if (t.perfume_id && !t.untyped) page = t; } // türü başlık söyler: "Esencia pour Homme EDT"
   if (DRY && (m.untyped || m.needsSex)) sample.push(`BÖLÜM: ${department ?? "-"} | ${rows[0].title_raw} → ${textOf(page.perfume_id)}${departmentAgrees(m, department) && departmentAgrees(page, department) ? "" : " ALINMADI"}`);
   if (!departmentAgrees(m, department) || !departmentAgrees(page, department)) { unproven++; continue; }
-  const matched = store.rowName && !store.listing ? rows.flatMap((x) => { const own = matchEuName(index, store, store.rowName(x, m.url)); return own.perfume_id && departmentAgrees(own, department) ? [{ x, own }] : []; }) : rows.map((x) => ({ x, own: page }));
+  const matched = store.rowName && !store.listing ? rows.flatMap((x) => { const own = matchEuName(index, store, store.rowName(x, m.url)); return own.perfume_id && departmentAgrees(own, department) && (!own.untyped || bottleSize(x.size_ml)) ? [{ x, own }] : []; }) : rows.filter((x) => !page.untyped || bottleSize(x.size_ml)).map((x) => ({ x, own: page }));
   okRows += rows.length; sold += rows.filter((x) => !x.in_stock).length; sized += rows.filter((x) => x.size_ml).length;
   const now = new Date().toISOString();
   batch.push(...matched.map(({ x, own }) => ({ store_id: storeId, country_code: store.country, ...x, last_seen_at: now, price_updated_at: now, perfume_id: own.perfume_id, match_method: own.match_method, match_score: own.match_score })));
