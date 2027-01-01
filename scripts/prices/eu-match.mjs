@@ -73,10 +73,12 @@ function ellaName(index, name) {
 /** "loewe-loewe-7": adreste ürün türü yazmıyor. Ad eksiksiz ve fazlasız tutmalı; parfüm olduğunu sayfanın bölümü söyler (untyped). */
 function untypedName(index, name, { reason }) {
   if (reason !== "parfüm değil") return null;
-  const slug = euSlug(name, { untyped: true }), m = slug ? exactIn(index, slug) : null;
-  if (!m || inIndex(index, m.perfume_id).nameOnlyEmpty) return null;
-  const sex = slug.match(/(?:^|-)(erkek|kadin)(?=-|$)/)?.[1];
-  return sex && inIndex(index, m.perfume_id).gender === SEX[sex].other ? null : { ...m, untyped: true };
+  const slug = euSlug(name, { untyped: true }), all = index.all ?? index;
+  if (!slug) return null;
+  const keyOf = (t) => [...new Set(t.split(/[ -]/).filter((w) => w && w !== "erkek" && w !== "kadin"))].sort().join(" ");
+  all.byName ??= Map.groupBy(all.filter((p) => !p.nameOnlyEmpty), (p) => keyOf(normalizeTr(p.text)));
+  const sex = slug.match(/(?:^|-)(erkek|kadin)(?=-|$)/)?.[1], hits = (all.byName.get(keyOf(slug)) ?? []).filter((p) => !sex || p.gender !== SEX[sex].other);
+  return hits.length === 1 ? { slug, perfume_id: hits[0].id, match_method: "exact", match_score: 1, untyped: true } : null;
 }
 /** "loewe-esencia-eau-de-parfum" = bizde "Esencia pour Homme": adın tek cinsiyette sürümü varsa odur. Cinsiyeti sayfanın bölümü de doğrular (sex). */
 function unsexedName(index, { slug, reason }) {
