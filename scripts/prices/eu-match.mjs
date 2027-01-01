@@ -80,13 +80,19 @@ function untypedName(index, name, { reason }) {
   const sex = slug.match(/(?:^|-)(erkek|kadin)(?=-|$)/)?.[1], hits = (all.byName.get(keyOf(slug)) ?? []).filter((p) => !sex || p.gender !== SEX[sex].other);
   return hits.length === 1 ? { slug, perfume_id: hits[0].id, match_method: "exact", match_score: 1, untyped: true } : null;
 }
-/** "loewe-esencia-eau-de-parfum" = bizde "Esencia pour Homme": adın tek cinsiyette sürümü varsa odur. Cinsiyeti sayfanın bölümü de doğrular (sex). */
+const CONC = { edp: /\b(edp|eau de parfum)\b/, edt: /\b(edt|eau de toilette)\b/, edc: /\b(edc|eau de cologne)\b/ }, KIND = new Set(["edp", "edt", "edc", "eau", "de", "parfum", "toilette", "cologne"]);
+const SEX_WORD = new Set(["erkek", "kadin", "pour", "for", "homme", "femme", "man", "men", "woman", "women", "him", "her", "uomo", "donna"]);
+/** "loewe-esencia-eau-de-parfum" = bizde "Esencia pour Homme": adın bizde tek cinsiyette sürümü varsa odur. O cinsiyette satıldığını sayfanın bölümü de söylemelidir (sex). */
 function unsexedName(index, { slug, reason }) {
   if (!slug || !/^eşleşen parfüm yok/.test(reason ?? "")) return null;
-  const said = slug.match(/(?:^|-)(erkek|kadin)(?=-|$)/)?.[1], bare = slug.replace(/(^|-)(erkek|kadin)(?=-|$)/g, "").replace(/^-|-$/g, "");
-  const at = bare.search(/-(edp|edt|edc|eau-|parfum|extrait|elixir|cologne)(?=-|$|de-)/), put = (n) => (at < 0 ? `${bare}-${n}` : `${bare.slice(0, at)}-${n}${bare.slice(at)}`);
-  const found = Object.entries(SEX).flatMap(([sex, { names }]) => { const m = names.map((n) => exactIn(index, put(n))).find((x) => x && inIndex(index, x.perfume_id).gender !== SEX[sex].other); return m ? [{ ...m, sex }] : []; });
-  return found.length === 1 && (!said || said === found[0].sex) ? found[0] : null;
+  const all = index.all ?? index, text = slug.replace(/-/g, " "), keyOf = (t) => [...new Set(t.split(" ").filter((w) => w && !KIND.has(w) && !SEX_WORD.has(w)))].sort().join(" ");
+  all.byStem ??= Map.groupBy(all.filter((p) => !p.nameOnlyEmpty), (p) => keyOf(normalizeTr(p.text)));
+  const list = all.byStem.get(keyOf(text)) ?? [], said = slug.match(/(?:^|-)(erkek|kadin)(?=-|$)/)?.[1], genders = new Set(list.map((p) => p.gender));
+  if (genders.size !== 1 || !(genders.has("Erkek") || genders.has("Kadın")) || (said && genders.has(SEX[said].other))) return null;
+  const conc = Object.keys(CONC).find((k) => CONC[k].test(text)), plain = (p) => !Object.values(CONC).some((x) => x.test(normalizeTr(p.text))) && !/\bparfum\b/.test(normalizeTr(p.text));
+  const pick = [list.filter((p) => conc && CONC[conc].test(normalizeTr(p.text))), list.filter(plain)].find((x) => x.length);
+  if (pick?.length !== 1 || (!conc && /(^| )parfum( |$)/.test(text))) return null;
+  return { slug, perfume_id: pick[0].id, match_method: "exact", match_score: 1, sex: pick[0].gender };
 }
 
 function matchWritten(index, store, name) {
