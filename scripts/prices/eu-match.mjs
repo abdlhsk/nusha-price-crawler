@@ -82,17 +82,21 @@ function untypedName(index, name, { reason }) {
 }
 const CONC = { edp: /\b(edp|eau de parfum)\b/, edt: /\b(edt|eau de toilette)\b/, edc: /\b(edc|eau de cologne)\b/ }, KIND = new Set(["edp", "edt", "edc", "eau", "de", "parfum", "toilette", "cologne"]);
 const SEX_WORD = new Set(["erkek", "kadin", "pour", "for", "homme", "femme", "man", "men", "woman", "women", "him", "her", "uomo", "donna"]);
-/** "loewe-esencia-eau-de-parfum" = bizde "Esencia pour Homme": adın bizde tek cinsiyette sürümü varsa odur. O cinsiyette satıldığını sayfanın bölümü de söylemelidir (sex). */
+const MEN = /(^| )(erkek|homme|man|men|him|uomo)( |$)/, WOMEN = /(^| )(kadin|femme|woman|women|her|donna)( |$)/;
+/** "loewe-esencia-eau-de-parfum" = bizde "Esencia pour Homme": adın bizde tek cinsiyette sürümü varsa odur. Mağaza adında cinsiyet yoksa sayfanın bölümü de aynısını söylemelidir (needsSex). */
 function unsexedName(index, { slug, reason }) {
   if (!slug || !/^eşleşen parfüm yok/.test(reason ?? "")) return null;
   const all = index.all ?? index, text = slug.replace(/-/g, " "), keyOf = (t) => [...new Set(t.split(" ").filter((w) => w && !KIND.has(w) && !SEX_WORD.has(w)))].sort().join(" ");
   all.byStem ??= Map.groupBy(all.filter((p) => !p.nameOnlyEmpty), (p) => keyOf(normalizeTr(p.text)));
-  const list = all.byStem.get(keyOf(text)) ?? [], said = slug.match(/(?:^|-)(erkek|kadin)(?=-|$)/)?.[1], genders = new Set(list.map((p) => p.gender));
-  if (genders.size !== 1 || !(genders.has("Erkek") || genders.has("Kadın")) || (said && genders.has(SEX[said].other))) return null;
+  const list = all.byStem.get(keyOf(text)) ?? [], said = MEN.test(text) ? "Erkek" : WOMEN.test(text) ? "Kadın" : null, sex = list[0]?.gender;
+  if (!["Erkek", "Kadın"].includes(sex) || list.some((p) => p.gender !== sex) || (said && said !== sex)) return null;
+  // Geriye yalnızca marka kalıyorsa ("Coach", "Boucheron") ad ayırt edici değildir.
+  const brand = new Set(normalizeTr(list[0].brand).split(" "));
+  if (keyOf(text).split(" ").every((t) => brand.has(t))) return null;
   const conc = Object.keys(CONC).find((k) => CONC[k].test(text)), plain = (p) => !Object.values(CONC).some((x) => x.test(normalizeTr(p.text))) && !/\bparfum\b/.test(normalizeTr(p.text));
   const pick = [list.filter((p) => conc && CONC[conc].test(normalizeTr(p.text))), list.filter(plain)].find((x) => x.length);
   if (pick?.length !== 1 || (!conc && /(^| )parfum( |$)/.test(text))) return null;
-  return { slug, perfume_id: pick[0].id, match_method: "exact", match_score: 1, sex: pick[0].gender };
+  return { slug, perfume_id: pick[0].id, match_method: "exact", match_score: 1, ...(said ? {} : { needsSex: sex }) };
 }
 
 function matchWritten(index, store, name) {
@@ -138,6 +142,13 @@ const LOOSE = new Set(["eau", "de", "parfum", "toilette", "cologne", "extrait", 
 export function titleAgrees(p, title) {
   const flat = (t) => normalizeTr(t).replace(/musk/g, "musc").replace(/ /g, ""), brand = new Set(normalizeTr(p.brand).split(" ")), text = flat(title);
   return normalizeTr(p.text).split(" ").every((t) => LOOSE.has(t) || brand.has(t) || /^(19|20)\d\d$/.test(t) || text.includes(flat(t)));
+}
+
+const MEN_DEPT = /hombre|homem|herren|homme|uomo|masculin/i, WOMEN_DEPT = /mujer|mulher|damen|femme|donna|feminin/i;
+/** Adres ürün türünü ya da cinsiyetini yazmıyorsa mağazanın bölümü ("Perfumes > Perfumes de Hombre") doğrulamalıdır; bölüm bilinmiyorsa fiyat yazılmaz. */
+export function departmentAgrees(m, department) {
+  if (m.untyped && !/perfume|parf[uü]m|profum|d[uü]ft|duefte/i.test(department ?? "")) return false;
+  return !m.needsSex || (m.needsSex === "Erkek" ? MEN_DEPT : WOMEN_DEPT).test(department ?? "");
 }
 
 /** Başlık vücut spreyi, set gibi şişe olmayan bir ürünü mü anlatıyor? */

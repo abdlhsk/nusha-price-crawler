@@ -30,7 +30,7 @@ export const EU_STORES = [
   primorAbroad("de"), primorAbroad("fr"), primorAbroad("it"),
   {
     key: "parfumdreams-de", name: "parfumdreams", country: "DE", origin: "https://www.parfumdreams.de", sitemaps: ["https://www.parfumdreams.de/Sitemaps/sitemap.de.xml"], sitemapFilter: (u) => /\/Articles\.de\d+\.xml$/.test(u),
-    isProduct: (u) => DREAMS.test(decodeURIComponent(u.pathname)), slug: dreamsSlug, parse: parseParfumdreams, minDelaySec: 6,
+    isProduct: (u) => DREAMS.test(decodeURIComponent(u.pathname)), slug: dreamsSlug, parse: parseParfumdreams, minDelaySec: 6, department: (url) => new URL(url).pathname.split("/")[2],
     // Aynı sayfada ayrı sürümler de satılır (Aventus, Aventus Absolu, Aventus Cologne): her satır kendi adıyla eşleştirilir.
     rowName: (row, url) => `${row.title_raw.replace(/\s\d+(?:[.,]\d+)?\s*ml.*$/i, "")} ${/\/Damenduefte\//.test(url) ? "mujer" : /\/Herrenduefte\//.test(url) ? "hombre" : ""}`,
   },

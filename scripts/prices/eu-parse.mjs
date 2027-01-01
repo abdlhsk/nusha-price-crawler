@@ -7,6 +7,9 @@ const unescapeHtml = (t) => String(t ?? "").replace(/&#0*39;|&apos;/g, "'").repl
 const row = (x) => ({ gtin: null, currency: "EUR", ...x });
 const gtinOf = (v) => (/^\d{8,14}$/.test(String(v ?? "")) ? String(v) : null);
 
+/** Mağazanın bölümü satırlara yazılmaz, listenin yanında durur (departmentAgrees). */
+const withDepartment = (department, rows) => Object.assign(rows, { department });
+
 /** Primor: boy başına ayrı teklif (sku); ml, sayfadaki gs1 kaydında ya da fiyatın yanındaki "/ 100 ML" kutusunda. Parfüm bölümünde değilse null. */
 export function parsePrimor(html, url) {
   const p = jsonLdProducts(html).find((x) => list(x.offers).length);
@@ -21,11 +24,11 @@ export function parsePrimor(html, url) {
   // Tek boylu ürün: ml, adın yanındaki kutuda yazar ("100 ml").
   const single = offers.length === 1 ? sizeFromText(p.name, html.match(/<span class="inline-block[^"]*border[^"]*">\s*(\d+(?:[.,]\d+)?\s*ml)\s*<\/span>/i)?.[1]) : null;
   const brand = unescapeHtml(typeof p.brand === "string" ? p.brand : p.brand?.name);
-  return offers.flatMap((o) => {
+  return withDepartment(p.category, offers.flatMap((o) => {
     const sku = o.sku ?? p.sku ?? p.productID, price = parsePrice(o.price);
     if (!sku || !(price > 0)) return [];
     return [row({ product_url: url, external_id: String(sku), gtin: gtinOf(gtins.get(sku) ?? p.mpn), title_raw: `${brand} ${unescapeHtml(p.name)}`.trim(), size_ml: sizes.get(sku) ?? single, price, currency: o.priceCurrency ?? "EUR", in_stock: inStock(o.availability) })];
-  });
+  }));
 }
 
 /** Perfumes & Companhia: sayfada seçili boyun fiyatı yazar; ml, o boyun adet kutusundaki adreste ("capacidade=100ml&pid=22891"). */
@@ -37,10 +40,10 @@ export function parsePerfumesCompanhia(html, url) {
   const o = list(p.offers)[0], price = parsePrice(o.price), sku = String(p.sku ?? "");
   if (!sku || !(price > 0)) return [];
   const size = html.match(new RegExp(`capacidade=(\\d+(?:[.,]\\d+)?)\\s*ml&(?:amp;)?pid=${sku.replace(/\W/g, "\\$&")}\\b`, "i"))?.[1];
-  return [row({
+  return withDepartment(crumbs, [row({
     product_url: url, external_id: sku, gtin: gtinOf(p.gtin13), title_raw: `${unescapeHtml(p.brand?.name)} ${unescapeHtml(p.name)}`.trim(),
     size_ml: size ? Number(size.replace(",", ".")) : sizeFromText(p.name), price, currency: o.priceCurrency ?? "EUR", in_stock: inStock(o.availability),
-  })];
+  })]);
 }
 
 /** parfumdreams: ürün kaydında (ProductGroup) her boy ayrı satır; boy "50 ml" yazar. Şişe olmayan boylar (adet, set) alınmaz. */
