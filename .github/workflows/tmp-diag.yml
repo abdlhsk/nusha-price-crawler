@@ -1,0 +1,31 @@
+name: tmp-diag
+on: { push: { branches: [claude/project-thread-g1qoot], paths: [tmp_diag/**] } }
+permissions: { contents: read }
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/cache/restore@v4
+        with: { path: scripts/prices/state, key: eu-prices-v1-primor-es-none, restore-keys: eu-prices-v1-primor-es- }
+      - run: mkdir -p state && cp -n scripts/prices/state/*.json state/ 2>/dev/null; ls -la state
+      - uses: actions/cache/restore@v4
+        with: { path: scripts/prices/state, key: eu-prices-v1-primor-pt-none, restore-keys: eu-prices-v1-primor-pt- }
+      - run: mkdir -p state && cp -n scripts/prices/state/*.json state/ 2>/dev/null; ls -la state
+      - uses: actions/cache/restore@v4
+        with: { path: scripts/prices/state, key: eu-prices-v1-primor-de-none, restore-keys: eu-prices-v1-primor-de- }
+      - run: mkdir -p state && cp -n scripts/prices/state/*.json state/ 2>/dev/null; ls -la state
+      - uses: actions/cache/restore@v4
+        with: { path: scripts/prices/state, key: eu-prices-v1-primor-fr-none, restore-keys: eu-prices-v1-primor-fr- }
+      - run: mkdir -p state && cp -n scripts/prices/state/*.json state/ 2>/dev/null; ls -la state
+      - uses: actions/cache/restore@v4
+        with: { path: scripts/prices/state, key: eu-prices-v1-primor-it-none, restore-keys: eu-prices-v1-primor-it- }
+      - run: mkdir -p state && cp -n scripts/prices/state/*.json state/ 2>/dev/null; ls -la state
+      - run: node tmp_diag/diag.mjs
